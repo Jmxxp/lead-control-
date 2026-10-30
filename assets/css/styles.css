@@ -7646,6 +7646,52 @@ body.is-dark .pwa-daily-report-time input {
   font-weight: 900;
 }
 
+.managed-login-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+}
+
+.managed-login-control[hidden] {
+  display: none;
+}
+
+.managed-login-copy {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 5px;
+}
+
+.managed-login-copy strong {
+  font-size: 0.86rem;
+}
+
+.managed-login-copy span {
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.managed-login-control.is-blocked {
+  border-color: color-mix(in srgb, #cf443e 40%, var(--line));
+}
+
+.login-blocked-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: #b52e29;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
 .managed-team-entry {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

@@ -26,3 +26,9 @@ a `supabase/migrations/`.
 em Atendimentos após a migration de inclusão: ausência de cota própria, contagem
 única de módulos adicionais, compatibilidade das RPCs, trocas de módulos após
 downgrade e isolamento de cotas entre agências. O cenário encerra com `ROLLBACK`.
+
+`admin-login-blocking-and-account-deletion.sql` valida bloqueio e desbloqueio
+de logins, revogação de sessões, permissão exclusiva do Admin e exclusão de
+agências/lojas com atendimentos cancelados. Também verifica a preservação dos
+históricos de auditoria e evidências jurídicas. Requer a migration de bloqueio
+de login e encerra com `ROLLBACK`.

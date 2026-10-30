@@ -86,6 +86,9 @@ let companyWorkspaceSection = "clients";
 let selectedAnalyticsStoreId = "";
 let unifiedAnalysisModule = "leads";
 let managedAccountCurrentAvatar = "";
+let managedAccountLoginBusy = false;
+let managedAccountSaving = false;
+let accountLoginStatusAvailable = false;
 let storeTeamMembers = [];
 let stores = [];
 let leads = [];
@@ -289,6 +292,10 @@ const managedAccountAttendanceAccess = $("#managedAccountAttendanceAccess");
 const managedAccountAttendanceHelp = $("#managedAccountAttendanceHelp");
 const managedAccountAttendanceStatus = $("#managedAccountAttendanceStatus");
 const managedAccountMessage = $("#managedAccountMessage");
+const managedAccountLoginField = $("#managedAccountLoginField");
+const managedAccountLoginStatus = $("#managedAccountLoginStatus");
+const managedAccountLoginHelp = $("#managedAccountLoginHelp");
+const managedAccountLoginToggle = $("#managedAccountLoginToggle");
 const managedAccountTeamField = $("#managedAccountTeamField");
 const managedAccountTeamSummary = $("#managedAccountTeamSummary");
 const openStoreTeam = $("#openStoreTeam");
@@ -632,6 +639,7 @@ function bindEvents() {
     if (event.target === managedAccountModal) closeManagedAccountModal();
   });
   managedAccountForm.addEventListener("submit", handleManagedAccountSubmit);
+  managedAccountLoginToggle?.addEventListener("click", handleManagedAccountLoginToggle);
   openStoreTeam?.addEventListener("click", () => {
     openStoreTeamModal(managedAccountId.value)
       .catch((error) => showManagedAccountMessage(readableError(error)));
@@ -1979,6 +1987,7 @@ async function handleLogout() {
     stores = [];
     leads = [];
     technicians = [];
+    accountLoginStatusAvailable = false;
     storeAgencyAccessRows = [];
     profileAvatars = [];
     legalAcceptanceOverview = { activeVersion: "", total: 0, accepted: 0, pending: 0, accounts: [] };
@@ -2010,6 +2019,8 @@ function showAuth() {
   closePushNotificationModal({ restoreFocus: false });
   if (pushNotificationButton) pushNotificationButton.hidden = true;
   closeSettingsModal();
+  managedAccountLoginBusy = false;
+  managedAccountSaving = false;
   closeManagedAccountModal();
   closeAllAccountCreationModals();
   closeStoreAccessModal();
@@ -2853,6 +2864,7 @@ function confirmDeactivateStoreAccess(id) {
 }
 
 function confirmDeleteManagedAccount(type, id) {
+  if (!["store", "technician"].includes(type)) return;
   const isStore = type === "store";
   const canDelete = currentProfile?.role === "admin" && !activeTechnicianContext;
   if (!canDelete) return;
@@ -2874,6 +2886,8 @@ function confirmDeleteManagedAccount(type, id) {
 }
 
 async function deleteManagedAccount(type, id) {
+  if (currentProfile?.role !== "admin" || activeTechnicianContext
+    || !["store", "technician"].includes(type)) return;
   try {
     if (type === "store") {
       await authenticatedRpc("lc_delete_store_permanently", { p_store_id: id });
@@ -3137,7 +3151,80 @@ async function handleStoreTeamSubmit(event) {
   }
 }
 
+function syncManagedAccountLoginControl() {
+  if (!managedAccountLoginField || !managedAccountLoginToggle) return;
+  const type = managedAccountType.value;
+  const isRootAdmin = currentProfile?.role === "admin" && !activeTechnicianContext;
+  managedAccountLoginField.hidden = !isRootAdmin || !["store", "technician"].includes(type);
+  if (managedAccountLoginField.hidden) return;
+
+  const record = (type === "store" ? stores : technicians)
+    .find((account) => account.id === managedAccountId.value);
+  const statusKnown = accountLoginStatusAvailable && typeof record?.loginBlocked === "boolean";
+  const blocked = record?.loginBlocked === true;
+  managedAccountLoginField.classList.toggle("is-blocked", statusKnown && blocked);
+  managedAccountLoginField.setAttribute("aria-busy", String(managedAccountLoginBusy));
+  managedAccountLoginStatus.textContent = statusKnown
+    ? blocked ? "Login bloqueado" : "Login liberado"
+    : "Status do login indisponível";
+  managedAccountLoginHelp.textContent = !statusKnown
+    ? "Não foi possível consultar o login. Atualize o painel e tente novamente."
+    : blocked
+      ? "Esta conta não pode entrar no sistema. Desbloqueie para permitir o login novamente."
+      : "O bloqueio impede o login e encerra as sessões desta conta. Os dados e acessos são preservados.";
+  managedAccountLoginToggle.disabled = managedAccountLoginBusy || managedAccountSaving || !statusKnown;
+  managedAccountLoginToggle.classList.toggle("danger", !blocked);
+  managedAccountLoginToggle.innerHTML = managedAccountLoginBusy
+    ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Aguarde…'
+    : `<i class="fa-solid ${blocked ? "fa-unlock" : "fa-lock"}" aria-hidden="true"></i> ${blocked ? "Desbloquear login" : "Bloquear login"}`;
+}
+
+async function handleManagedAccountLoginToggle() {
+  if (currentProfile?.role !== "admin" || activeTechnicianContext || managedAccountLoginBusy || managedAccountSaving) return;
+  const type = managedAccountType.value;
+  const id = managedAccountId.value;
+  if (!["store", "technician"].includes(type) || managedAccountModal.hidden) return;
+  const record = (type === "store" ? stores : technicians).find((account) => account.id === id);
+  if (!accountLoginStatusAvailable || typeof record?.loginBlocked !== "boolean") return;
+  const blocked = !record.loginBlocked;
+  const sessionToken = currentProfile.sessionToken;
+
+  managedAccountLoginBusy = true;
+  clearManagedAccountMessage();
+  setFormBusy(managedAccountForm, true);
+  syncManagedAccountLoginControl();
+  try {
+    const result = firstRow(await authenticatedRpc("lc_set_account_login_blocked", {
+      p_account_type: type,
+      p_account_id: id,
+      p_blocked: blocked,
+    }));
+    if (currentProfile?.sessionToken !== sessionToken || currentProfile?.role !== "admin") return;
+    if (result?.account_type !== type || result?.account_id !== id || result?.login_blocked !== blocked) {
+      throw new Error("Não foi possível confirmar a alteração do login. Atualize o painel para consultar o status.");
+    }
+    const currentRecord = (type === "store" ? stores : technicians).find((account) => account.id === id);
+    if (currentRecord) currentRecord.loginBlocked = result.login_blocked;
+    renderAll();
+    const message = blocked ? "Login bloqueado. As sessões desta conta foram encerradas." : "Login desbloqueado.";
+    showManagedAccountMessage(message, "success");
+    showAppNotification(message);
+  } catch (error) {
+    if (currentProfile?.sessionToken === sessionToken && currentProfile?.role === "admin") {
+      showManagedAccountMessage(readableError(error));
+    }
+  } finally {
+    if (currentProfile?.sessionToken === sessionToken && currentProfile?.role === "admin") {
+      managedAccountLoginBusy = false;
+      setFormBusy(managedAccountForm, false);
+      syncManagedStoreEntitlementQuotas();
+      syncManagedAccountLoginControl();
+    }
+  }
+}
+
 function openManagedAccountModal(type, id) {
+  if (managedAccountLoginBusy || managedAccountSaving) return;
   const canManageTechnician = type === "technician" && currentProfile?.role === "admin";
   const canManageStore = type === "store" && canManageStoreAccount(id);
   if (!canManageTechnician && !canManageStore) return;
@@ -3185,6 +3272,7 @@ function openManagedAccountModal(type, id) {
   syncManagedAccountLeadToggle();
   syncManagedAccountProspectionToggle();
   syncManagedAccountAttendanceToggle();
+  syncManagedAccountLoginControl();
   clearManagedAccountMessage();
   managedAccountModal.hidden = false;
   syncModalLock();
@@ -3192,11 +3280,13 @@ function openManagedAccountModal(type, id) {
 }
 
 function closeManagedAccountModal() {
+  if (managedAccountLoginBusy || managedAccountSaving) return;
   if (!managedAccountModal || managedAccountModal.hidden) return;
   closeStoreTeamModal();
   managedAccountModal.hidden = true;
   managedAccountForm.reset();
   managedAccountCurrentAvatar = "";
+  if (managedAccountLoginField) managedAccountLoginField.hidden = true;
   setAvatarPreview(managedAccountAvatarPreview, "", "camera");
   setAvatarFileName(managedAccountAvatar);
   managedAccountTechnicianField.hidden = true;
@@ -3233,6 +3323,7 @@ function closeManagedAccountModal() {
 
 async function handleManagedAccountSubmit(event) {
   event.preventDefault();
+  if (managedAccountLoginBusy || managedAccountSaving) return;
   clearManagedAccountMessage();
 
   const type = managedAccountType.value;
@@ -3284,6 +3375,7 @@ async function handleManagedAccountSubmit(event) {
   }
 
   try {
+    managedAccountSaving = true;
     setFormBusy(managedAccountForm, true);
     const newAvatarUrl = await avatarFileToDataUrl(managedAccountAvatar.files?.[0]);
     if (type === "store") {
@@ -3356,6 +3448,7 @@ async function handleManagedAccountSubmit(event) {
       });
     }
     renderAll();
+    managedAccountSaving = false;
     closeManagedAccountModal();
     showAppNotification("Atualizado");
   } catch (error) {
@@ -3370,7 +3463,9 @@ async function handleManagedAccountSubmit(event) {
     }
     showManagedAccountMessage(readableError(error));
   } finally {
+    managedAccountSaving = false;
     setFormBusy(managedAccountForm, false);
+    syncManagedAccountLoginControl();
     if (!managedAccountModal.hidden && managedAccountType.value === "store") {
       syncManagedStoreEntitlementQuotas();
       syncManagedAccountLeadToggle();
@@ -3998,6 +4093,13 @@ async function refreshRemoteState() {
       })
     : Promise.resolve(null);
 
+  const accountLoginStatusRequest = currentProfile.role === "admin"
+    ? authenticatedRpc("lc_list_account_login_statuses").catch((error) => {
+        if (isMissingRpcError(error)) return null;
+        throw error;
+      })
+    : Promise.resolve(null);
+
   const optionRowsRequest = configurationStoreId && shouldLoadLeadConfiguration
     ? authenticatedRpc("lc_list_options", { p_store_id: configurationStoreId }).catch((error) => {
         if (isLeadModuleAccessError(error)) return [];
@@ -4038,6 +4140,7 @@ async function refreshRemoteState() {
     entitlementRows,
     legalAcceptanceRows,
     agencyAccessRows,
+    accountLoginStatusRows,
   ] = await Promise.all([
     authenticatedRpc("lc_list_stores"),
     optionRowsRequest,
@@ -4051,6 +4154,7 @@ async function refreshRemoteState() {
     prospectionEntitlementsRequest,
     legalAcceptanceRequest,
     storeAgencyAccessRequest,
+    accountLoginStatusRequest,
   ]);
 
   stores = (storeRows || []).map(mapStoreRow);
@@ -4063,6 +4167,7 @@ async function refreshRemoteState() {
   const intelligenceByLeadId = new Map(leadIntelligenceRows.map((row) => [row.lead_id, row]));
   leads = (leadRows || []).map((row) => mapLeadRow(row, intelligenceByLeadId.get(row.id)));
   technicians = (technicianRows || []).map(mapTechnicianRow);
+  applyAccountLoginStatuses(accountLoginStatusRows);
   applyProspectionEntitlements(entitlementRows);
   applyLegalAcceptanceOverview(legalAcceptanceRows);
   profileAvatars = avatarRows || [];
@@ -4888,6 +4993,7 @@ function renderStoreList() {
             <div class="management-profile-copy">
             <strong>${escapeHtml(store.name)}</strong>
             <span>${escapeHtml(store.username)}</span>
+            ${isRootAdmin && store.loginBlocked === true ? '<small class="login-blocked-badge"><i class="fa-solid fa-lock" aria-hidden="true"></i>Login bloqueado</small>' : ""}
             <small class="management-meta${store.agencyNames.length ? "" : " is-unassigned"}">
               <i class="fa-solid ${store.agencyNames.length > 1 ? "fa-building-circle-check" : store.agencyNames.length === 1 ? "fa-building" : "fa-building-circle-xmark"}" aria-hidden="true"></i>
               ${store.agencyNames.length ? escapeHtml(store.agencyNames.join(" · ")) : "Sem agência atribuída"}
@@ -4965,6 +5071,7 @@ function renderTechnicianList() {
           <div class="technician-card-main">
           <strong>${escapeHtml(technician.fullName || technician.username)}</strong>
           <span>@${escapeHtml(technician.username)}</span>
+          ${technician.loginBlocked === true ? '<small class="login-blocked-badge"><i class="fa-solid fa-lock" aria-hidden="true"></i>Login bloqueado</small>' : ""}
           <div class="technician-usage-row">
             <span><i class="fa-solid fa-store" aria-hidden="true"></i>${technician.storeCount} de ${technician.storeLimit} clientes</span>
             <span>${technician.storeLimit > technician.storeCount ? `${technician.storeLimit - technician.storeCount} vagas` : "Limite atingido"}</span>
@@ -10047,6 +10154,7 @@ function mapStoreRow(row) {
     id: row.id,
     name: row.name,
     username: row.nick,
+    loginBlocked: null,
     createdAt: row.created_at,
     leadsCount: Number(row.leads_count || 0),
     salesCount: Number(row.sales_count || 0),
@@ -10060,6 +10168,18 @@ function mapStoreRow(row) {
     goodMorningSellerEnabled: false,
     avatarUrl: "",
   };
+}
+
+function applyAccountLoginStatuses(rows) {
+  accountLoginStatusAvailable = Array.isArray(rows);
+  const statuses = new Map((Array.isArray(rows) ? rows : [])
+    .map((row) => [`${row.account_type}:${row.account_id}`, row.login_blocked]));
+  for (const [type, records] of [["store", stores], ["technician", technicians]]) {
+    records.forEach((record) => {
+      const blocked = statuses.get(`${type}:${record.id}`);
+      record.loginBlocked = typeof blocked === "boolean" ? blocked : null;
+    });
+  }
 }
 
 function applyStoreAgencyAccesses() {
@@ -10104,6 +10224,7 @@ function mapTechnicianRow(row) {
   return {
     id: row.id,
     username: row.nick,
+    loginBlocked: null,
     fullName: row.full_name,
     createdAt: row.created_at,
     isActive: row.is_active !== false,

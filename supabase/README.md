@@ -33,3 +33,16 @@ Não consolide a cadeia atual em um único arquivo sem um projeto específico de
 baseline. O squash padrão omite operações de dados e outros objetos operacionais,
 enquanto este projeto possui backfills, cron e contratos que precisam de revisão
 manual.
+
+## Bloqueio de login e exclusão de contas
+
+A migration `20261030124727_admin_login_blocking_and_account_deletion.sql` deve
+ser aplicada junto à interface de gerenciamento de login. Em **Editar acesso**,
+somente o Admin pode bloquear ou desbloquear o login de uma agência ou loja.
+O bloqueio preserva licenças, vínculos e dados, impede novos logins e revoga
+as sessões abertas. Desbloquear exige um novo login; sessões antigas permanecem
+revogadas. Bloquear uma agência não bloqueia os logins individuais de suas lojas.
+
+A mesma migration corrige a exclusão de contas com autoria em atendimentos
+cancelados e a exclusão permanente de lojas com esses registros, preservando
+as evidências jurídicas e os históricos privados de auditoria.
