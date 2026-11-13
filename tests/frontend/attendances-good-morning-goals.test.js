@@ -167,18 +167,18 @@ test("meta no meio do mês desconta histórico do mês e da semana e fecha cada 
   assert.equal(context.remainingWeekWorkdays, 3);
 
   // Saldo no início da semana: 26.000 - (6.000 - 1.500) = 21.500.
-  // Meta fixa da semana: 21.500 * 5 / 14 = 7.678,57.
-  assert.equal(plan.weekTargetCents, 767857);
+  // Cota semanal nominal: 21.500 * 6 / 15 = 8.600,00; o feriado não reduz a semana.
+  assert.equal(plan.weekTargetCents, 860000);
   // Os R$ 300 vendidos antes da primeira configuração entram no saldo inicial:
-  // (7.678,57 - (1.500 - 300 + 300)) / 3 = 2.059,52.
-  assert.equal(plan.todayTargetCents, 205952);
+  // (8.600,00 - (1.500 - 300 + 300)) / 3 = 2.366,67.
+  assert.equal(plan.todayTargetCents, 236667);
   assert.deepEqual(plain([...plan.weekTargetsCents.entries()]), [
-    ["seller-a", 339286],
-    ["seller-b", 428571],
+    ["seller-a", 380000],
+    ["seller-b", 480000],
   ]);
   assert.deepEqual(plain([...plan.todayTargetsCents.entries()]), [
-    ["seller-a", 82381],
-    ["seller-b", 123571],
+    ["seller-a", 94667],
+    ["seller-b", 142000],
   ]);
   assert.equal(sumTargets(plan.weekTargetsCents), plan.weekTargetCents);
   assert.equal(sumTargets(plan.todayTargetsCents), plan.todayTargetCents);
@@ -252,11 +252,11 @@ test("compra de hoje aparece no realizado sem mover a meta; no próximo dia aber
   const nextOpenDay = hooks.calculateMorningRemainingGoalPlan(configured, nextOpenDayContext);
 
   assert.equal(nextOpenDayContext.remainingWeekWorkdays, 2);
-  assert.equal(nextOpenDay.weekTargetCents, 767857);
-  assert.equal(nextOpenDay.todayTargetCents, 288929);
+  assert.equal(nextOpenDay.weekTargetCents, 860000);
+  assert.equal(nextOpenDay.todayTargetCents, 335000);
   assert.deepEqual(plain([...nextOpenDay.todayTargetsCents.entries()]), [
-    ["seller-a", 112034],
-    ["seller-b", 176895],
+    ["seller-a", 129898],
+    ["seller-b", 205102],
   ]);
   assert.ok(
     nextOpenDay.todayTargetsCents.get("seller-b") > nextOpenDay.todayTargetsCents.get("seller-a"),
@@ -450,19 +450,19 @@ test("cards repartem exatamente o saldo coletivo pelo déficit mensal vivo", () 
   // A venda anterior à configuração já formou o alvo diário e não pode ser
   // descontada duas vezes. Todos os períodos fecham com o saldo da equipe.
   assert.deepEqual(plain([...today.entries()]), [
-    ["seller-a", 82381],
-    ["seller-b", 123571],
+    ["seller-a", 94667],
+    ["seller-b", 142000],
   ]);
   assert.deepEqual(plain([...week.entries()]), [
-    ["seller-a", 247143],
-    ["seller-b", 370714],
+    ["seller-a", 284000],
+    ["seller-b", 426000],
   ]);
   assert.deepEqual(plain([...month.entries()]), [
     ["seller-a", 800000],
     ["seller-b", 1200000],
   ]);
-  assert.equal(sumTargets(today), 205952);
-  assert.equal(sumTargets(week), 767857 - 150000);
+  assert.equal(sumTargets(today), 236667);
+  assert.equal(sumTargets(week), 860000 - 150000);
   assert.equal(sumTargets(month), 2600000 - 600000);
 });
 
@@ -489,8 +489,8 @@ test("venda reduz o saldo coletivo e a rotação não altera a distribuição pe
   );
 
   assert.deepEqual(plain(balancesBeforeRotation), {
-    today: { "seller-a": 64349, "seller-b": 101603 },
-    week: { "seller-a": 224067, "seller-b": 353790 },
+    today: { "seller-a": 76259, "seller-b": 120408 },
+    week: { "seller-a": 259796, "seller-b": 410204 },
     month: { "seller-a": 760000, "seller-b": 1200000 },
   });
 
@@ -841,18 +841,18 @@ test("caso real fecha dia, semana e mês sem zerar quem ainda tem déficit mensa
   assert.equal(context.total, 25);
   assert.equal(context.weekWorkdays, 5);
   assert.equal(context.remainingWeekWorkdays, 2);
-  assert.equal(plan.weekTargetCents, 2616000);
-  assert.equal(plan.todayTargetCents, 385300);
+  assert.equal(plan.weekTargetCents, 2515385);
+  assert.equal(plan.todayTargetCents, 334993);
   assert.equal(sumTargets(plan.weekTargetsCents), plan.weekTargetCents);
   assert.equal(sumTargets(plan.todayTargetsCents), plan.todayTargetCents);
   assert.equal(hooks.morningUsesServerGoalBalance(workspace), false, "v2 não pode mais ser confiado");
   assert.deepEqual(plain(Object.fromEntries(hooks.calculateMorningIndividualRemaining(workspace, "week", context))), {
-    "00000000-0000-4000-8000-000000000001": 350401,
-    "00000000-0000-4000-8000-000000000002": 420199,
+    "00000000-0000-4000-8000-000000000001": 304650,
+    "00000000-0000-4000-8000-000000000002": 365335,
   });
   assert.deepEqual(plain(Object.fromEntries(hooks.calculateMorningIndividualRemaining(workspace, "today", context))), {
-    "00000000-0000-4000-8000-000000000001": 175200,
-    "00000000-0000-4000-8000-000000000002": 210100,
+    "00000000-0000-4000-8000-000000000001": 152325,
+    "00000000-0000-4000-8000-000000000002": 182668,
   });
   assert.deepEqual(plain(Object.fromEntries(hooks.calculateMorningIndividualRemaining(workspace, "month", context))), {
     "00000000-0000-4000-8000-000000000001": 5108500,
@@ -861,7 +861,7 @@ test("caso real fecha dia, semana e mês sem zerar quem ainda tem déficit mensa
   const kezia = workspace.professionals.find((professional) => professional.name === "Kézia");
   assert.equal(
     hooks.morningProfessionalRemainingAmount(kezia, "today", context, plan, workspace),
-    2101,
+    1826.68,
     "a camada de apresentação deve converter centavos para reais exatamente uma vez",
   );
 
@@ -871,7 +871,7 @@ test("caso real fecha dia, semana e mês sem zerar quem ainda tem déficit mensa
     professional.queuePosition = professional.current ? 1 : 2;
   });
   assert.deepEqual(plain(Object.fromEntries(hooks.calculateMorningIndividualRemaining(workspace, "today", context))), {
-    "00000000-0000-4000-8000-000000000001": 175200,
-    "00000000-0000-4000-8000-000000000002": 210100,
+    "00000000-0000-4000-8000-000000000001": 152325,
+    "00000000-0000-4000-8000-000000000002": 182668,
   });
 });

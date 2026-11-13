@@ -61,7 +61,7 @@ test("valida mês atual, domingo, duplicata, limite e tamanho do motivo", () => 
   });
 });
 
-test("fallback conta segunda a sábado e exclui cada data fechada de todos os divisores", () => {
+test("fallback exclui feriados dos dias abertos e preserva o peso nominal de semanas parcialmente abertas", () => {
   const regular = hooks.calculateMorningWorkingDayContext(
     "2026-09-08",
     "2026-09-07",
@@ -90,7 +90,9 @@ test("fallback conta segunda a sábado e exclui cada data fechada de todos os di
     beforeWeek: 5,
     throughWeek: 9,
     weekWorkdays: 4,
+    weekAllocationWorkdays: 6,
     remainingMonthWorkdaysFromWeekStart: 19,
+    remainingMonthAllocationWorkdaysFromWeekStart: 21,
     remainingWeekWorkdays: 4,
     todayIsWorkingDay: true,
     weekStart: "2026-09-07",

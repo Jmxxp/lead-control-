@@ -1420,9 +1420,26 @@
       week: ["actual_week", "actualWeek"],
       month: ["actual_month", "actualMonth"],
     };
+    const professionalActualField = (period) => period === "today" ? "actualToday" : period === "week" ? "actualWeek" : "actualMonth";
     const normalizedActualSum = (period) => normalizedProfessionals.reduce((sum, professional) => (
-      sum + normalizeMoney(professional[period === "today" ? "actualToday" : period === "week" ? "actualWeek" : "actualMonth"])
-    ), 0);
+      sum + Math.round(normalizeMoney(professional[professionalActualField(period)]) * 100)
+    ), 0) / 100;
+    const previousActualWithExplicitProfessionalChanges = (period) => {
+      const previousTotal = previousActual(previousWorkspace?.goals?.[period], period, "actual");
+      if (previousTotal == null) return undefined;
+      const deltaCents = professionals.reduce((sum, professional) => {
+        const id = String(firstDefined(professional.id, professional.professional_id, ""));
+        const previous = previousProfessionalsById.get(id);
+        const previousValue = previousActual(previous, period, professionalActualField(period));
+        const currentValue = firstDefined(...actualFields[period].map((field) => professional[field]));
+        if (previousValue == null || currentValue == null) return sum;
+        return sum + Math.round(normalizeMoney(currentValue) * 100)
+          - Math.round(normalizeMoney(previousValue) * 100);
+      }, 0);
+      // A resposta parcial pode omitir vendas de pessoas fora da equipe atual.
+      // Preserva esse saldo e incorpora apenas alteracoes explicitamente recebidas.
+      return Math.max(Math.round(normalizeMoney(previousTotal) * 100) + deltaCents, 0) / 100;
+    };
     const hasProfessionalActual = (period) => professionals.some((professional) => (
       actualFields[period].some((field) => Object.prototype.hasOwnProperty.call(professional || {}, field))
     ));
@@ -1435,7 +1452,7 @@
       actual: normalizeMoney(firstDefined(
         value?.actual,
         ...actualFields[period].map((field) => payload[field]),
-        previousActual(previousWorkspace?.goals?.[period], period, "actual"),
+        previousActualWithExplicitProfessionalChanges(period),
         hasProfessionalActual(period) ? normalizedActualSum(period) : undefined,
         normalizedActualSum(period),
         0
@@ -1501,6 +1518,11 @@
       goalStrategy: String(firstDefined(
         payload.goal_strategy,
         payload.goalStrategy,
+        ""
+      )),
+      weeklyGoalStrategy: String(firstDefined(
+        payload.weekly_goal_strategy,
+        payload.weeklyGoalStrategy,
         ""
       )),
       individualGoalStrategy: String(firstDefined(
@@ -1677,7 +1699,9 @@
   }
 
   function morningUsesServerTeamGoals(morning = state.morning) {
-    return morning?.goalStrategy === "hierarchical_weekly_daily_team_balance_v1";
+    return morning?.goalStrategy === "hierarchical_weekly_daily_team_balance_v1"
+      && (!morning?.closedDays?.length
+        || morning?.weeklyGoalStrategy === "remaining_month_nominal_week_quotas_v2");
   }
 
   function morningEffectiveActualCents(morning, key) {
@@ -1867,15 +1891,30 @@
     let beforeToday = 0;
     let beforeWeek = 0;
     let throughWeek = 0;
+    let nominalWeekWorkdays = 0;
+    const allocationWeeks = new Map();
     for (const cursor = new Date(monthStart); cursor <= monthEnd; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
       const date = isoDateFromUtc(cursor);
-      if (cursor.getUTCDay() === 0 || closedDates.has(date)) continue;
+      if (cursor.getUTCDay() === 0) continue;
+      const allocationWeekStart = new Date(cursor);
+      allocationWeekStart.setUTCDate(cursor.getUTCDate() - cursor.getUTCDay() + 1);
+      const allocationWeekKey = isoDateFromUtc(allocationWeekStart);
+      const allocationWeek = allocationWeeks.get(allocationWeekKey) || { openWorkdays: 0, remainingAllocationWorkdays: 0 };
+      if (cursor >= weekStart) allocationWeek.remainingAllocationWorkdays += 1;
+      if (cursor >= weekStart && cursor <= weekEnd) nominalWeekWorkdays += 1;
+      if (!closedDates.has(date)) allocationWeek.openWorkdays += 1;
+      allocationWeeks.set(allocationWeekKey, allocationWeek);
+      if (closedDates.has(date)) continue;
       total += 1;
       if (cursor <= today) throughToday += 1;
       if (cursor < today) beforeToday += 1;
       if (cursor < weekStart) beforeWeek += 1;
       if (cursor <= weekEnd) throughWeek += 1;
     }
+    const weekWorkdays = Math.max(throughWeek - beforeWeek, 0);
+    const remainingMonthAllocationWorkdaysFromWeekStart = [...allocationWeeks.values()].reduce((sum, week) => (
+      sum + (week.openWorkdays > 0 ? week.remainingAllocationWorkdays : 0)
+    ), 0);
     return {
       total,
       throughToday,
@@ -1883,8 +1922,10 @@
       remainingWorkdays: Math.max(total - beforeToday, 0),
       beforeWeek,
       throughWeek,
-      weekWorkdays: Math.max(throughWeek - beforeWeek, 0),
+      weekWorkdays,
       remainingMonthWorkdaysFromWeekStart: Math.max(total - beforeWeek, 0),
+      weekAllocationWorkdays: weekWorkdays > 0 ? nominalWeekWorkdays : 0,
+      remainingMonthAllocationWorkdaysFromWeekStart,
       remainingWeekWorkdays: Math.max(throughWeek - beforeToday, 0),
       todayIsWorkingDay: today.getUTCDay() !== 0 && !closedDates.has(todayValue),
       weekStart: isoDateFromUtc(weekStart),
@@ -1972,6 +2013,27 @@
     })));
   }
 
+  function calculateMorningWeeklyTargetShares(morning, targetCents) {
+    const snapshotActive = morning?.configurationActualSnapshotActive === true;
+    const weeklyAllocations = morningCalculationParticipants(morning?.professionals || []).map((professional) => {
+      const goalCents = morningMoneyCents(professional.goalAmount || professional.goalMonth);
+      const actualBeforeWeekCents = Math.max(
+        morningMoneyCents(snapshotActive ? professional.actualMonthAtConfiguration : professional.actualMonth)
+          - morningMoneyCents(snapshotActive ? professional.actualWeekAtConfiguration : professional.actualWeek),
+        0,
+      );
+      return { id: professional.id, goalCents, gapCents: Math.max(goalCents - actualBeforeWeekCents, 0) };
+    });
+    const totalMonthGapCents = weeklyAllocations.reduce((sum, allocation) => sum + allocation.gapCents, 0);
+    const totalMonthGoalCents = weeklyAllocations.reduce((sum, allocation) => sum + allocation.goalCents, 0);
+    return morningApportionGoalCents(targetCents, weeklyAllocations.map((allocation) => ({
+      id: allocation.id,
+      weightCents: totalMonthGapCents > 0
+        ? allocation.gapCents
+        : totalMonthGoalCents > 0 ? allocation.goalCents : 1,
+    })));
+  }
+
   function calculateMorningRemainingGoalPlan(morning, context) {
     // A ordem da fila é uma mecânica independente. Usar uma ordem estável por id
     // impede que qualquer cálculo mude ao avançar a rotação.
@@ -1984,8 +2046,8 @@
       weekTargetsCents: emptyTargets(),
     };
     if (!participants.length
-      || !context?.weekWorkdays
-      || !context.remainingMonthWorkdaysFromWeekStart) {
+      || !context?.weekAllocationWorkdays
+      || !context.remainingMonthAllocationWorkdaysFromWeekStart) {
       return emptyPlan;
     }
 
@@ -1999,29 +2061,10 @@
     const monthBalanceAtWeekStartCents = Math.max(monthGoalCents - monthActualBeforeWeekCents, 0);
     const weekTargetCents = Math.round(
       monthBalanceAtWeekStartCents
-      * context.weekWorkdays
-      / context.remainingMonthWorkdaysFromWeekStart
+      * context.weekAllocationWorkdays
+      / context.remainingMonthAllocationWorkdaysFromWeekStart
     );
-    const weeklyAllocations = participants.map((professional) => {
-      const goalCents = morningMoneyCents(professional.goalAmount || professional.goalMonth);
-      const actualBeforeWeekCents = positiveDifferenceCents(
-        snapshotActive ? professional.actualMonthAtConfiguration : professional.actualMonth,
-        snapshotActive ? professional.actualWeekAtConfiguration : professional.actualWeek
-      );
-      return {
-        id: professional.id,
-        goalCents,
-        gapCents: Math.max(goalCents - actualBeforeWeekCents, 0),
-      };
-    });
-    const totalMonthGapCents = weeklyAllocations.reduce((sum, allocation) => sum + allocation.gapCents, 0);
-    const totalMonthGoalCents = weeklyAllocations.reduce((sum, allocation) => sum + allocation.goalCents, 0);
-    const weekTargetsCents = morningApportionGoalCents(weekTargetCents, weeklyAllocations.map((allocation) => ({
-      id: allocation.id,
-      weightCents: totalMonthGapCents > 0
-        ? allocation.gapCents
-        : totalMonthGoalCents > 0 ? allocation.goalCents : 1,
-    })));
+    const weekTargetsCents = calculateMorningWeeklyTargetShares(morning, weekTargetCents);
 
     const todayActualCents = morningMoneyCents(morning?.goals?.today?.actual);
     const todayBeforeConfigurationCents = Math.min(morningMoneyCents(morning?.actualTodayBeforeConfiguration), todayActualCents);
@@ -2189,7 +2232,7 @@
     const dailyTargets = validKey === "today"
       ? calculateMorningDailyTargetShares(morning, team.targetCents)
       : null;
-    const professionals = new Map(morningCalculationParticipants(morning?.professionals || []).map((professional) => {
+    let professionals = new Map(morningCalculationParticipants(morning?.professionals || []).map((professional) => {
       const targetCents = validKey === "today"
         ? dailyTargets.get(professional.id) || 0
         : morningMoneyCents(morningProfessionalGoal(
@@ -2208,7 +2251,25 @@
         ),
       }];
     }));
-    return { key: validKey, ...team, professionals };
+    if (validKey === "week" && [...professionals.values()].reduce((sum, professional) => (
+      sum + professional.targetCents
+    ), 0) !== team.targetCents) {
+      const weeklyTargets = calculateMorningWeeklyTargetShares(morning, team.targetCents);
+      professionals = new Map([...professionals].map(([id, professional]) => [id, {
+        id,
+        name: professional.name,
+        ...morningBalanceSnapshot(weeklyTargets.get(id) || 0, professional.actualCents),
+      }]));
+    }
+    const participantActualCents = [...professionals.values()].reduce((sum, professional) => (
+      sum + professional.actualCents
+    ), 0);
+    return {
+      key: validKey,
+      ...team,
+      professionals,
+      otherProfessionalActualCents: team.actualCents - participantActualCents,
+    };
   }
 
   function calculateMorningPaceProjection(morning, context) {
@@ -2294,11 +2355,19 @@
       context,
       resolvedGoalPlan,
     );
+    const otherSalesCents = performance.otherProfessionalActualCents;
+    const otherSalesLabel = otherSalesCents > 0 ? "Vendas de outros profissionais" : "Ajuste de conciliação do realizado";
+    const otherSalesExplanation = otherSalesCents > 0
+      ? "Vendas de profissionais pausados ou arquivados também entram no total da equipe."
+      : "Diferença entre total da loja e valores individuais considerados neste período.";
+    const otherSales = otherSalesCents
+      ? `<p class="is-${otherSalesCents > 0 ? "surplus" : "remaining"}"><span title="${escapeHtml(otherSalesExplanation)}">${escapeHtml(otherSalesLabel)}</span><strong><small class="attendance-morning-balance-label">${otherSalesCents > 0 ? "Incluídas no total" : "Ajuste do total"}</small><span>${otherSalesCents > 0 ? "+" : "−"} ${escapeHtml(formatCurrency(Math.abs(otherSalesCents) / 100))}</span></strong></p>`
+      : "";
     return `<div class="attendance-morning-individual-goals"><span><i class="fa-solid fa-users" aria-hidden="true"></i>Saldo por vendedor</span><div>${professionals.map((professional) => {
       const balance = performance.professionals.get(professional.id) || morningBalanceSnapshot(0, 0);
       const presentation = morningBalancePresentation(balance);
       return `<p class="is-${balance.status}"><span title="${escapeHtml(professional.name)}">${escapeHtml(professional.name)}</span><strong><small class="attendance-morning-balance-label">${escapeHtml(presentation.label)}</small><span>${escapeHtml(presentation.amount)}</span></strong></p>`;
-    }).join("")}</div></div>`;
+    }).join("")}${otherSales}</div></div>`;
   }
 
   function renderMorningPace(context) {
@@ -2326,11 +2395,21 @@
       resolvedGoalPlan,
     );
     const balancePresentation = morningBalancePresentation(performance);
+    const configurationSalesDetail = key === "today" && state.morning?.configurationActualSnapshotActive === true
+      ? `<small>Total vendido hoje: ${escapeHtml(formatCurrency(goal.actual))} · Antes da configuração: ${escapeHtml(formatCurrency(state.morning.actualTodayBeforeConfiguration))}</small>`
+      : "";
+    const dailyDivisionDetail = key === "today" && context
+      ? `<small>${context.todayIsWorkingDay && context.remainingWeekWorkdays > 0
+        ? `Saldo da semana dividido por ${context.remainingWeekWorkdays} ${context.remainingWeekWorkdays === 1 ? "dia aberto restante" : "dias abertos restantes"}`
+        : "Sem expediente hoje"}</small>`
+      : "";
     return `<article class="attendance-morning-goal is-${key} is-${performance.status}">
       <header><span><i class="fa-solid ${icon}" aria-hidden="true"></i>${label}</span><b>${performance.progressPercent}%</b></header>
       <span class="attendance-morning-general-label">Meta geral da equipe</span>
       <strong>${escapeHtml(formatCurrency(goal.target))}</strong>
-      <small>${escapeHtml(formatCurrency(goal.actual))} realizado${helper ? ` · ${escapeHtml(helper)}` : ""}</small>
+      <small>${escapeHtml(formatCurrency(performance.actualCents / 100))} realizado${helper ? ` · ${escapeHtml(helper)}` : ""}</small>
+      ${configurationSalesDetail}
+      ${dailyDivisionDetail}
       <span class="attendance-morning-balance-label is-${performance.status}"><i class="fa-solid ${balancePresentation.icon}" aria-hidden="true"></i>${escapeHtml(balancePresentation.detail)}</span>
       <i class="attendance-morning-progress" aria-hidden="true"><b style="width:${performance.progressBarPercent}%"></b></i>
       ${key === "month" ? renderMorningPace(context) : ""}
@@ -2348,7 +2427,7 @@
     const goalPlan = morningUsesServerTeamGoals() ? null : morningRemainingGoalPlan(goalContext);
     return `<section class="attendance-morning-board" aria-labelledby="goodMorningSellerTitle">
       <header class="attendance-morning-heading">
-        <div class="attendance-morning-brand"><span><i class="fa-solid fa-sun" aria-hidden="true"></i></span><div><p class="attendance-eyebrow">Bom Dia Vendedor</p><h2 id="goodMorningSellerTitle">Ritmo comercial de hoje</h2><small>Metas proporcionais aos dias do mês · compras registradas em Atendimentos</small></div></div>
+        <div class="attendance-morning-brand"><span><i class="fa-solid fa-sun" aria-hidden="true"></i></span><div><p class="attendance-eyebrow">Bom Dia Vendedor</p><h2 id="goodMorningSellerTitle">Ritmo comercial de hoje</h2><small>Meta do mês dividida em semanas e dias abertos · compras registradas em Atendimentos</small></div></div>
         ${canOpenConfig
           ? `<button class="attendance-secondary-button" type="button" data-attendance-action="open-morning-config"><i class="fa-solid ${canConfigure ? "fa-sliders" : "fa-user-check"}" aria-hidden="true"></i>${canConfigure ? "Configurar metas" : "Gerenciar participantes"}</button>`
           : `<span class="attendance-morning-owner-note"><i class="fa-solid fa-store" aria-hidden="true"></i>Configuração da loja</span>`}
@@ -2407,7 +2486,7 @@
 
   function morningDraftTotal() {
     return morningParticipants(state.morningDraft?.professionals || [])
-      .reduce((sum, professional) => sum + normalizeMoney(professional.goalAmount), 0);
+      .reduce((sum, professional) => sum + morningMoneyCents(professional.goalAmount), 0) / 100;
   }
 
   function renderMorningSellerConfigRow(professional, participants) {
@@ -2459,7 +2538,7 @@
     </li>`).join("");
     return `<section class="attendance-morning-closed-days${capabilityAvailable ? "" : " is-unavailable"}" aria-labelledby="morningClosedDaysTitle">
       <div class="attendance-morning-closed-days-heading">
-        <div><span aria-hidden="true"><i class="fa-solid fa-calendar-day"></i></span><div><strong id="morningClosedDaysTitle">Dias sem expediente</strong><small id="morningClosedDaysHelp">Feriados e folgas não entram nas metas mensal, semanal ou diária. Domingos já são ignorados.</small></div></div>
+        <div><span aria-hidden="true"><i class="fa-solid fa-calendar-day"></i></span><div><strong id="morningClosedDaysTitle">Dias sem expediente</strong><small id="morningClosedDaysHelp">Feriados e folgas saem da contagem de dias úteis. Datas passadas deste mês também recalculam as metas ao salvar. As vendas registradas são preservadas. Domingos já são ignorados.</small></div></div>
         <b>${escapeHtml(countLabel)}</b>
       </div>
       ${!capabilityAvailable ? `<p class="attendance-morning-capability-warning" role="alert"><i class="fa-solid fa-database" aria-hidden="true"></i>Atualize o banco para configurar o calendário. Meta, divisão e fila continuam disponíveis sem alterar os dias já salvos.</p>` : ""}
@@ -2482,8 +2561,8 @@
     const configurationControlsEnabled = canConfigure && !state.morningSaving && !participationBusy;
     const participants = morningParticipants(draft.professionals);
     const total = morningDraftTotal();
-    const difference = Math.round((normalizeMoney(draft.monthlyGoal) - total) * 100) / 100;
-    const balanced = participants.length > 0 && Math.abs(difference) < 0.01;
+    const difference = (morningMoneyCents(draft.monthlyGoal) - morningMoneyCents(total)) / 100;
+    const balanced = participants.length > 0 && difference === 0;
     const allocationStatus = participants.length === 0
       ? "Ative ao menos 1 vendedor"
       : balanced
@@ -5219,8 +5298,8 @@
     });
     const participants = morningParticipants(state.morningDraft.professionals);
     const total = morningDraftTotal();
-    const difference = Math.round((normalizeMoney(state.morningDraft.monthlyGoal) - total) * 100) / 100;
-    const balanced = participants.length > 0 && Math.abs(difference) < 0.01;
+    const difference = (morningMoneyCents(state.morningDraft.monthlyGoal) - morningMoneyCents(total)) / 100;
+    const balanced = participants.length > 0 && difference === 0;
     const totalElement = form.querySelector("[data-morning-distributed-total]");
     const status = form.querySelector("[data-morning-allocation-status]");
     const submit = form.querySelector('button[type="submit"]');
@@ -5348,7 +5427,7 @@
       refreshMorningRegion();
       return;
     }
-    if (Math.abs(monthlyGoal - total) >= 0.01) {
+    if (morningMoneyCents(monthlyGoal) !== morningMoneyCents(total)) {
       state.morningError = "A soma das metas individuais precisa ser igual à meta mensal.";
       refreshMorningRegion();
       return;
@@ -6095,6 +6174,7 @@
             closed_days: "jsonb array sorted by date: { date: YYYY-MM-DD, reason: text }",
             eligible_professional_count: "integer (people currently participating)",
             goal_strategy: "hierarchical_weekly_daily_team_balance_v1",
+            weekly_goal_strategy: "remaining_month_nominal_week_quotas_v2",
             individual_goal_strategy: "team_remaining_personalized_v3",
             daily_goal_strategy: "remaining_team_balance (compatibility marker)",
             historical_actuals_strategy: "full_operational_month_with_initial_configuration_cutoff_v1",
@@ -6152,7 +6232,8 @@
         "Admin e a própria loja configuram dias sem expediente; Agência permanece somente leitura.",
         "Dias sem expediente aceitam apenas o mês atual, de segunda a sábado, sem duplicatas; motivo vazio vira Sem expediente.",
         "Meta, divisão, fila e dias sem expediente são salvos atomicamente pela RPC v2; não há fallback silencioso após a capability ser liberada.",
-        "A meta semanal nasce do saldo mensal; a meta diária usa o saldo da semana até ontem e redistribui falta ou excesso nos dias seguintes.",
+        "A meta semanal nasce do saldo mensal e do peso nominal de segunda a sábado de cada semana, proporcional nas bordas do mês; semanas inteiras sem expediente não recebem peso.",
+        "Feriados em semanas parcialmente abertas preservam a quota semanal e reduzem os dias de divisão; a diária usa o saldo da semana até ontem dividido pelos dias abertos restantes, incluindo hoje.",
         "O alvo diário individual fecha em centavos com o alvo da equipe e é ponderado pelo déficit mensal de cada participante no início do dia; vendas do expediente não transformam o alvo em uma meta móvel.",
         "O saldo assinado compara o realizado ao alvo fixo e preserva excedentes da equipe e de cada vendedor, em vez de limitar o resultado a zero.",
         "A projeção mensal usa o ritmo médio dos dias úteis transcorridos e pode ultrapassar 100% sem esconder o valor projetado.",

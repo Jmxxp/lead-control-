@@ -32,3 +32,12 @@ de logins, revogação de sessões, permissão exclusiva do Admin e exclusão de
 agências/lojas com atendimentos cancelados. Também verifica a preservação dos
 históricos de auditoria e evidências jurídicas. Requer a migration de bloqueio
 de login e encerra com `ROLLBACK`.
+
+`good-morning-calendar-calculation-regression.sql` valida os cálculos do Bom Dia
+Vendedor após `20261113144514_stabilize_good_morning_goal_apportionment.sql`.
+Usa apenas JSON sintético, sem usuários ou dados de lojas. Confere o rateio
+diário pelo déficit mensal, soma dos alvos e saldos em centavos, independência
+da fila e cotas semanais que não diminuem com feriados parciais. Confere também
+feriado retroativo com e sem corte da primeira configuração, aumento da diária
+quando há menos dias abertos, redistribuição de semanas inteiramente fechadas,
+vendas preservadas e calendário sem dias restantes. Encerra com `ROLLBACK`.
