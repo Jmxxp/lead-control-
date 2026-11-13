@@ -72,13 +72,13 @@ function cardText(morning, key = "today") {
     .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
-test("domingo não entra no divisor semanal e a diária de domingo é zero", () => {
+test("domingo não entra nos divisores e a diária nasce diretamente do saldo mensal", () => {
   const scenarios = [
-    { today: "2026-11-09", weekStart: "2026-11-09", weekEnd: "2026-11-15", remaining: 6, working: true },
-    { today: "2026-11-13", weekStart: "2026-11-09", weekEnd: "2026-11-15", remaining: 2, working: true },
-    { today: "2026-11-14", weekStart: "2026-11-09", weekEnd: "2026-11-15", remaining: 1, working: true },
-    { today: "2026-11-15", weekStart: "2026-11-09", weekEnd: "2026-11-15", remaining: 0, working: false },
-    { today: "2026-11-16", weekStart: "2026-11-16", weekEnd: "2026-11-22", remaining: 6, working: true },
+    { today: "2026-11-09", weekStart: "2026-11-09", weekEnd: "2026-11-15", remaining: 6, monthRemaining: 19, weekCents: 789474, working: true },
+    { today: "2026-11-13", weekStart: "2026-11-09", weekEnd: "2026-11-15", remaining: 2, monthRemaining: 15, weekCents: 333333, working: true },
+    { today: "2026-11-14", weekStart: "2026-11-09", weekEnd: "2026-11-15", remaining: 1, monthRemaining: 14, weekCents: 178571, working: true },
+    { today: "2026-11-15", weekStart: "2026-11-09", weekEnd: "2026-11-15", remaining: 0, monthRemaining: 13, weekCents: 0, working: false },
+    { today: "2026-11-16", weekStart: "2026-11-16", weekEnd: "2026-11-22", remaining: 6, monthRemaining: 13, weekCents: 1153846, working: true },
   ];
   for (const scenario of scenarios) {
     const morning = workspace({
@@ -92,14 +92,15 @@ test("domingo não entra no divisor semanal e a diária de domingo é zero", () 
     assert.equal(days.weekWorkdays, 6, scenario.today);
     assert.equal(days.weekAllocationWorkdays, 6, scenario.today);
     assert.equal(days.remainingWeekWorkdays, scenario.remaining, scenario.today);
+    assert.equal(days.remainingWorkdays, scenario.monthRemaining, scenario.today);
     assert.equal(days.todayIsWorkingDay, scenario.working, scenario.today);
     const plan = hooks.calculateMorningRemainingGoalPlan(morning, days);
-    assert.equal(plan.weekTargetCents, scenario.today === "2026-11-16" ? 1153846 : 789474);
+    assert.equal(plan.weekTargetCents, scenario.weekCents);
     if (!scenario.working) {
       assert.equal(plan.todayTargetCents, 0);
       assert.match(cardText(morning), /Sem expediente hoje/);
     } else {
-      assert.equal(plan.todayTargetCents, Math.round(plan.weekTargetCents / scenario.remaining));
+      assert.equal(plan.todayTargetCents, Math.round(2500000 / scenario.monthRemaining));
     }
   }
 });
@@ -170,6 +171,7 @@ function configurationHarness(monthlyGoal, amounts, options = {}) {
 test("card diário explica o corte e compara a meta ao mesmo realizado usado no saldo", () => {
   const morning = workspace({
     goal_strategy: "hierarchical_weekly_daily_team_balance_v1",
+    goal_rebalance_strategy: "remaining_month_opening_balance_v3",
     configuration_actual_snapshot_active: true,
     actual_today_before_configuration: 300,
     goals: {
@@ -193,6 +195,7 @@ test("card diário explica o corte e compara a meta ao mesmo realizado usado no 
 test("sem corte, o card diário usa o realizado integral e preserva o excedente", () => {
   const morning = workspace({
     goal_strategy: "hierarchical_weekly_daily_team_balance_v1",
+    goal_rebalance_strategy: "remaining_month_opening_balance_v3",
     goals: {
       today: { target: 1000, actual: 1200 },
       week: { target: 5000, actual: 2200 },
@@ -208,6 +211,7 @@ test("sem corte, o card diário usa o realizado integral e preserva o excedente"
 test("saldos assinados individuais fecham com o coletivo quando toda venda pertence aos participantes", () => {
   const morning = workspace({
     goal_strategy: "hierarchical_weekly_daily_team_balance_v1",
+    goal_rebalance_strategy: "remaining_month_opening_balance_v3",
     goals: {
       today: { target: 1000, actual: 1200 },
       week: { target: 5000, actual: 2200 },
@@ -230,6 +234,7 @@ test("saldos assinados individuais fecham com o coletivo quando toda venda perte
 test("venda de não participante aparece no coletivo e explica a diferença da soma individual", () => {
   const morning = workspace({
     goal_strategy: "hierarchical_weekly_daily_team_balance_v1",
+    goal_rebalance_strategy: "remaining_month_opening_balance_v3",
     professionals: [
       { id: "seller-a", name: "Ana", goal_amount: 13000, actual_month: 4000, actual_week: 900, actual_today: 100 },
       { id: "seller-b", name: "Bia", goal_amount: 13000, actual_month: 1500, actual_week: 500, actual_today: 100 },
@@ -294,8 +299,8 @@ test("resposta parcial sem novos realizados preserva o total e zero explícito �
 test("feriado retroativo anterior a hoje preserva a cota semanal sem cobrar novamente dias passados", () => {
   const regular = workspace();
   const regularPlan = hooks.calculateMorningRemainingGoalPlan(regular, context(regular));
-  assert.equal(regularPlan.weekTargetCents, 860000);
-  assert.equal(regularPlan.todayTargetCents, 185000);
+  assert.equal(regularPlan.weekTargetCents, 744615);
+  assert.equal(regularPlan.todayTargetCents, 156154);
 
   const retroactive = workspace({ closed_days: [{ date: "2026-09-15", reason: "Feriado retroativo" }] });
   const retroactiveContext = context(retroactive);
@@ -304,10 +309,10 @@ test("feriado retroativo anterior a hoje preserva a cota semanal sem cobrar nova
   assert.equal(retroactiveContext.weekWorkdays, 5);
   assert.equal(retroactiveContext.remainingWeekWorkdays, 4);
   assert.equal(retroactiveContext.weekAllocationWorkdays, 6);
-  assert.equal(retroactivePlan.weekTargetCents, 860000);
-  assert.equal(retroactivePlan.todayTargetCents, 185000);
-  assert.equal(sum(retroactivePlan.todayTargetsCents.values()), 185000);
-  assert.equal(sum(retroactivePlan.weekTargetsCents.values()), 860000);
+  assert.equal(retroactivePlan.weekTargetCents, 744615);
+  assert.equal(retroactivePlan.todayTargetCents, 156154);
+  assert.equal(sum(retroactivePlan.todayTargetsCents.values()), 156154);
+  assert.equal(sum(retroactivePlan.weekTargetsCents.values()), 744615);
   assert.equal(retroactive.goals.today.actual, 300);
   assert.equal(retroactive.goals.week.actual, 1500);
   assert.equal(retroactive.goals.month.actual, 6000);
@@ -331,11 +336,11 @@ test("feriado anterior à semana não conta dias passados novamente no saldo fut
   assert.equal(retroactivePlan.todayTargetCents, regularPlan.todayTargetCents);
 });
 
-test("feriados futuros preservam a semana e concentram a diária nos dias abertos sem alterar o coletivo por vendedor", () => {
+test("feriados futuros aumentam a diária pelo saldo mensal e o coletivo independe do número de vendedores", () => {
   const cases = [
-    { dates: [], openDays: 5, dailyCents: 100000 },
-    { dates: ["2026-09-02"], openDays: 4, dailyCents: 125000 },
-    { dates: ["2026-09-02", "2026-09-05"], openDays: 3, dailyCents: 166667 },
+    { dates: [], openDays: 5, monthOpenDays: 26, dailyCents: 100000, weekCents: 500000 },
+    { dates: ["2026-09-02"], openDays: 4, monthOpenDays: 25, dailyCents: 104000, weekCents: 416000 },
+    { dates: ["2026-09-02", "2026-09-05"], openDays: 3, monthOpenDays: 24, dailyCents: 108333, weekCents: 325000 },
   ];
   for (const participantCount of [1, 2, 4]) {
     for (const scenario of cases) {
@@ -343,11 +348,12 @@ test("feriados futuros preservam a semana e concentram a diária nos dias aberto
       const workingDays = context(morning);
       const plan = hooks.calculateMorningRemainingGoalPlan(morning, workingDays);
       assert.equal(workingDays.remainingWeekWorkdays, scenario.openDays);
+      assert.equal(workingDays.remainingWorkdays, scenario.monthOpenDays);
       assert.equal(workingDays.weekAllocationWorkdays, 5);
       assert.equal(workingDays.remainingMonthAllocationWorkdaysFromWeekStart, 26);
-      assert.equal(plan.weekTargetCents, 500000);
+      assert.equal(plan.weekTargetCents, scenario.weekCents);
       assert.equal(plan.todayTargetCents, scenario.dailyCents);
-      assert.equal(sum(plan.weekTargetsCents.values()), 500000);
+      assert.equal(sum(plan.weekTargetsCents.values()), scenario.weekCents);
       assert.equal(sum(plan.todayTargetsCents.values()), scenario.dailyCents);
       const targets = [...plan.todayTargetsCents.values()];
       assert.ok(Math.max(...targets) - Math.min(...targets) <= 1);
@@ -355,15 +361,28 @@ test("feriados futuros preservam a semana e concentram a diária nos dias aberto
   }
 });
 
-test("dia de hoje fechado zera somente a diária e o próximo aberto absorve a cota semanal", () => {
+test("dia de hoje fechado zera a diária e o próximo aberto usa o saldo mensal pelos dias restantes", () => {
   const morning = septemberStartWorkspace([{ date: "2026-09-01", reason: "Feriado" }]);
   const closedDayPlan = hooks.calculateMorningRemainingGoalPlan(morning, context(morning));
-  assert.equal(closedDayPlan.weekTargetCents, 500000);
+  assert.equal(closedDayPlan.weekTargetCents, 416000);
   assert.equal(closedDayPlan.todayTargetCents, 0);
   morning.today = "2026-09-02";
   const nextOpenDayPlan = hooks.calculateMorningRemainingGoalPlan(morning, context(morning));
-  assert.equal(nextOpenDayPlan.weekTargetCents, 500000);
-  assert.equal(nextOpenDayPlan.todayTargetCents, 125000);
+  assert.equal(nextOpenDayPlan.weekTargetCents, 416000);
+  assert.equal(nextOpenDayPlan.todayTargetCents, 104000);
+});
+
+test("feriado futuro em outra semana também aumenta a diária pelo divisor mensal", () => {
+  const regular = septemberStartWorkspace();
+  const closedFutureWeek = septemberStartWorkspace([{ date: "2026-09-21", reason: "Feriado futuro" }]);
+  const regularPlan = hooks.calculateMorningRemainingGoalPlan(regular, context(regular));
+  const holidayContext = context(closedFutureWeek);
+  const holidayPlan = hooks.calculateMorningRemainingGoalPlan(closedFutureWeek, holidayContext);
+  assert.equal(holidayContext.remainingWeekWorkdays, 5);
+  assert.equal(holidayContext.remainingWorkdays, 25);
+  assert.equal(regularPlan.todayTargetCents, 100000);
+  assert.equal(holidayPlan.todayTargetCents, 104000);
+  assert.equal(holidayPlan.weekTargetCents, 520000);
 });
 
 test("semana inteiramente fechada recebe cota zero e redistribui seu peso para semanas abertas", () => {
@@ -410,7 +429,7 @@ test("última semana aberta absorve todo saldo quando 30 de novembro está fecha
   assert.equal(sum(plan.todayTargetsCents.values()), 1000000);
 });
 
-test("backend antigo com feriado usa cálculo atualizado e a estratégia nominal v2 libera metas autoritativas", () => {
+test("somente a estratégia de saldo mensal v3 libera metas autoritativas, inclusive sem feriados", () => {
   const storedGoals = {
     today: { target: 1000, actual: 0 },
     week: { target: 4000, actual: 0 },
@@ -420,22 +439,30 @@ test("backend antigo com feriado usa cálculo atualizado e a estratégia nominal
     goal_strategy: "hierarchical_weekly_daily_team_balance_v1", goals: storedGoals,
   });
   assert.equal(hooks.usesServerMorningAuditGoals(legacy), false);
-  assert.equal(hooks.calculateMorningGoalPerformance(legacy, "today").targetCents, 125000);
-  assert.equal(hooks.calculateMorningGoalPerformance(legacy, "week").targetCents, 500000);
-  assert.match(cardText(legacy), /R\$ 1\.250,00/);
+  assert.equal(hooks.calculateMorningGoalPerformance(legacy, "today").targetCents, 104000);
+  assert.equal(hooks.calculateMorningGoalPerformance(legacy, "week").targetCents, 416000);
+  assert.match(cardText(legacy), /R\$ 1\.040,00/);
 
-  const current = septemberStartWorkspace([{ date: "2026-09-02", reason: "Feriado" }], 2, {
+  const previousNominal = septemberStartWorkspace([{ date: "2026-09-02", reason: "Feriado" }], 2, {
     goal_strategy: "hierarchical_weekly_daily_team_balance_v1",
     weekly_goal_strategy: "remaining_month_nominal_week_quotas_v2",
     goals: { ...storedGoals, today: { target: 1250, actual: 0 }, week: { target: 5000, actual: 0 } },
   });
-  assert.equal(current.weeklyGoalStrategy, "remaining_month_nominal_week_quotas_v2");
+  assert.equal(hooks.usesServerMorningAuditGoals(previousNominal), false);
+  assert.equal(hooks.calculateMorningGoalPerformance(previousNominal, "today").targetCents, 104000);
+  assert.equal(hooks.calculateMorningGoalPerformance(previousNominal, "week").targetCents, 416000);
+  const current = septemberStartWorkspace([{ date: "2026-09-02", reason: "Feriado" }], 2, {
+    goal_rebalance_strategy: "remaining_month_opening_balance_v3",
+    goals: { ...storedGoals, today: { target: 1040, actual: 0 }, week: { target: 4160, actual: 0 } },
+  });
+  assert.equal(current.goalRebalanceStrategy, "remaining_month_opening_balance_v3");
   assert.equal(hooks.usesServerMorningAuditGoals(current), true);
-  assert.equal(hooks.calculateMorningGoalPerformance(current, "today").targetCents, 125000);
+  assert.equal(hooks.calculateMorningGoalPerformance(current, "today").targetCents, 104000);
   const noHoliday = septemberStartWorkspace([], 1, {
     goal_strategy: "hierarchical_weekly_daily_team_balance_v1", goals: storedGoals,
   });
-  assert.equal(hooks.usesServerMorningAuditGoals(noHoliday), true);
+  assert.equal(hooks.usesServerMorningAuditGoals(noHoliday), false);
+  assert.equal(hooks.calculateMorningGoalPerformance(noHoliday, "week").targetCents, 500000);
 });
 
 test("salvar calendário envia feriado e metas atomicamente e atualiza a diária com a resposta recebida", async () => {
@@ -450,9 +477,10 @@ test("salvar calendário envia feriado e metas atomicamente e atualiza a diária
       closed_days_configuration_available: true,
       goal_strategy: "hierarchical_weekly_daily_team_balance_v1",
       weekly_goal_strategy: "remaining_month_nominal_week_quotas_v2",
+      goal_rebalance_strategy: "remaining_month_opening_balance_v3",
       goals: {
-        today: { target: 1250, actual: 0 },
-        week: { target: 5000, actual: 0 },
+        today: { target: 1040, actual: 0 },
+        week: { target: 4160, actual: 0 },
         month: { target: 26000, actual: 0 },
       },
       professionals: [
@@ -470,9 +498,9 @@ test("salvar calendário envia feriado e metas atomicamente e atualiza a diária
   assert.equal(saveContext.state.morningConfigOpen, false);
   assert.equal(saveContext.state.morningDraft, null);
   assert.equal(saveContext.state.morning.closedDays[0].date, "2026-09-02");
-  assert.equal(hooks.calculateMorningGoalPerformance(saveContext.state.morning, "today").targetCents, 125000);
-  assert.equal(hooks.calculateMorningGoalPerformance(saveContext.state.morning, "week").targetCents, 500000);
-  assert.equal(sum(hooks.calculateMorningIndividualRemaining(saveContext.state.morning, "today").values()), 125000);
+  assert.equal(hooks.calculateMorningGoalPerformance(saveContext.state.morning, "today").targetCents, 104000);
+  assert.equal(hooks.calculateMorningGoalPerformance(saveContext.state.morning, "week").targetCents, 416000);
+  assert.equal(sum(hooks.calculateMorningIndividualRemaining(saveContext.state.morning, "today").values()), 104000);
 });
 
 test("salvar feriado retroativo com um futuro recalcula os dias restantes e mantém todas as vendas", async () => {
@@ -490,9 +518,10 @@ test("salvar feriado retroativo com um futuro recalcula os dias restantes e mant
       closed_days_configuration_available: true,
       goal_strategy: "hierarchical_weekly_daily_team_balance_v1",
       weekly_goal_strategy: "remaining_month_nominal_week_quotas_v2",
+      goal_rebalance_strategy: "remaining_month_opening_balance_v3",
       goals: {
-        today: { target: 2250, actual: 200 },
-        week: { target: 5000, actual: 700 },
+        today: { target: 1108.70, actual: 200 },
+        week: { target: 2717.39, actual: 700 },
         month: { target: 26000, actual: 700 },
       },
       professionals: [
@@ -509,12 +538,13 @@ test("salvar feriado retroativo com um futuro recalcula os dias restantes e mant
   const workingDays = context(morning);
   const plan = hooks.calculateMorningRemainingGoalPlan(morning, workingDays);
   assert.equal(workingDays.remainingWeekWorkdays, 2);
-  assert.equal(plan.weekTargetCents, 500000);
-  assert.equal(plan.todayTargetCents, 225000);
+  assert.equal(workingDays.remainingWorkdays, 23);
+  assert.equal(plan.weekTargetCents, 271739);
+  assert.equal(plan.todayTargetCents, 110870);
   assert.equal(morning.goals.today.actual, 200);
   assert.equal(morning.goals.week.actual, 700);
   assert.equal(morning.goals.month.actual, 700);
-  assert.equal(sum(hooks.calculateMorningIndividualRemaining(morning, "today").values()), 205000);
+  assert.equal(sum(hooks.calculateMorningIndividualRemaining(morning, "today").values()), 90870);
 });
 
 test("mês inteiro fechado preserva saldo mensal sem cotas semanais ou divisão por zero", () => {
@@ -568,6 +598,7 @@ test("soma de dez e vinte centavos fecha exatamente e envia distribuição váli
 test("reconciliação negativa após reatribuição explica a soma sem duplicar venda da equipe", () => {
   const morning = workspace({
     goal_strategy: "hierarchical_weekly_daily_team_balance_v1",
+    goal_rebalance_strategy: "remaining_month_opening_balance_v3",
     configuration_actual_snapshot_active: true,
     actual_today_before_configuration: 300,
     goals: {
@@ -592,6 +623,7 @@ test("reconciliação negativa após reatribuição explica a soma sem duplicar 
 test("metas individuais semanais legadas divergentes são reconciliadas com a meta coletiva", () => {
   const morning = workspace({
     goal_strategy: "hierarchical_weekly_daily_team_balance_v1",
+    goal_rebalance_strategy: "remaining_month_opening_balance_v3",
     goals: {
       today: { target: 1000, actual: 300 },
       week: { target: 2500, actual: 1500 },
@@ -608,7 +640,7 @@ test("metas individuais semanais legadas divergentes são reconciliadas com a me
   assert.equal(sum([...performance.professionals.values()].map((entry) => entry.balanceCents)), performance.balanceCents);
 });
 
-test("reprodução da loja usa a cota semanal nominal e mantém o coletivo com um, dois ou quatro vendedores", () => {
+test("saldo mensal de abertura forma a diária coletiva e a semana com um, dois ou quatro vendedores", () => {
   for (const participantCount of [1, 2, 4]) {
     const morning = workspace({
       today: "2026-11-13", week_start: "2026-11-09", week_end: "2026-11-15",
@@ -638,17 +670,163 @@ test("reprodução da loja usa a cota semanal nominal e mantém o coletivo com u
     assert.equal(workingDays.remainingWeekWorkdays, 2);
     assert.equal(workingDays.weekAllocationWorkdays, 6);
     assert.equal(workingDays.remainingMonthAllocationWorkdaysFromWeekStart, 19);
-    assert.equal(plan.weekTargetCents, 2463158);
-    assert.equal(plan.todayTargetCents, 131579, "(78.000 × 6/19 − 22.000) ÷ 2 dias abertos");
-    assert.equal(sum(plan.todayTargetsCents.values()), 131579);
-    assert.equal(sum(plan.weekTargetsCents.values()), 2463158);
+    assert.equal(plan.weekTargetCents, 3000000, "22.000 já vendidos na semana + 56.000 × 2/14");
+    assert.equal(plan.todayTargetCents, 400000, "(100.000 − 44.000 até ontem) ÷ 14 dias abertos");
+    assert.equal(sum(plan.todayTargetsCents.values()), 400000);
+    assert.equal(sum(plan.weekTargetsCents.values()), 3000000);
     const targets = [...plan.todayTargetsCents.values()];
     assert.ok(Math.max(...targets) - Math.min(...targets) <= 1);
 
-    // The alternative monthly pace is a different rule from the confirmed
-    // monthly -> weekly -> open-day hierarchy, regardless of seller count.
+    // Weekly and daily allocations share the same monthly opening balance.
     const monthlyPaceCents = Math.round((100000 - 44000) * 100 / workingDays.remainingWorkdays);
     assert.equal(monthlyPaceCents, 400000);
-    assert.notEqual(monthlyPaceCents, plan.todayTargetCents);
+    assert.equal(monthlyPaceCents, plan.todayTargetCents);
+  }
+});
+
+test("saldo mensal até ontem mantém a diária fixa durante vendas de hoje e recalcula no próximo dia aberto", () => {
+  const morning = workspace({
+    today: "2026-11-13", week_start: "2026-11-09", week_end: "2026-11-15",
+    monthly_goal: 120000,
+    closed_days: [{ date: "2026-11-02", reason: "Feriado" }, { date: "2026-11-20", reason: "Feriado" }],
+    goals: {
+      today: { target: 0, actual: 2000 },
+      week: { target: 0, actual: 30000 },
+      month: { target: 120000, actual: 50000 },
+    },
+    professionals: [
+      { id: "seller-a", name: "Ana", goal_amount: 60000, actual_month: 25000, actual_week: 15000, actual_today: 1000 },
+      { id: "seller-b", name: "Bia", goal_amount: 60000, actual_month: 25000, actual_week: 15000, actual_today: 1000 },
+    ],
+  });
+  const opening = hooks.calculateMorningRemainingGoalPlan(morning, context(morning));
+  assert.equal(context(morning).remainingWorkdays, 14);
+  assert.equal(opening.todayTargetCents, 514286, "(120.000 − (50.000 − 2.000)) ÷ 14");
+  assert.equal(opening.weekTargetCents, 3828571, "28.000 até ontem + 72.000 × 2/14");
+  assert.equal(hooks.calculateMorningGoalPerformance(morning, "today").remainingCents, 314286);
+
+  for (const key of ["today", "week", "month"]) morning.goals[key].actual += 3200;
+  morning.professionals[0].actualToday += 3200;
+  morning.professionals[0].actualWeek += 3200;
+  morning.professionals[0].actualMonth += 3200;
+  const afterSale = hooks.calculateMorningRemainingGoalPlan(morning, context(morning));
+  assert.equal(afterSale.todayTargetCents, opening.todayTargetCents);
+  assert.equal(afterSale.weekTargetCents, opening.weekTargetCents);
+  assert.deepEqual([...afterSale.todayTargetsCents], [...opening.todayTargetsCents]);
+  assert.equal(hooks.calculateMorningGoalPerformance(morning, "today").surplusCents, 5714);
+
+  morning.today = "2026-11-14";
+  morning.goals.today.actual = 0;
+  morning.professionals.forEach((professional) => { professional.actualToday = 0; });
+  const tomorrow = hooks.calculateMorningRemainingGoalPlan(morning, context(morning));
+  assert.equal(context(morning).remainingWorkdays, 13);
+  assert.equal(tomorrow.todayTargetCents, 513846, "saldo 66.800 dividido por 13 dias restantes");
+  assert.equal(tomorrow.weekTargetCents, 3833846);
+});
+
+test("domingo preserva o realizado semanal como base e não cria excedente artificial", () => {
+  for (const scenario of [
+    { today: "2026-11-15", weekStart: "2026-11-09", weekEnd: "2026-11-15", monthActual: 15000, monthGoal: 25000, weekActual: 5000, remainingMonth: 13 },
+    { today: "2026-05-31", weekStart: "2026-05-25", weekEnd: "2026-05-31", monthActual: 24000, monthGoal: 26000, weekActual: 6000, remainingMonth: 0 },
+  ]) {
+    const morning = workspace({
+      today: scenario.today, week_start: scenario.weekStart, week_end: scenario.weekEnd,
+      monthly_goal: scenario.monthGoal,
+      goals: {
+        today: { target: 0, actual: 0 },
+        week: { target: 0, actual: scenario.weekActual },
+        month: { target: scenario.monthGoal, actual: scenario.monthActual },
+      },
+      professionals: [{ id: "seller-a", name: "Ana", goal_amount: scenario.monthGoal, actual_month: scenario.monthActual, actual_week: scenario.weekActual, actual_today: 0 }],
+    });
+    const days = context(morning);
+    const plan = hooks.calculateMorningRemainingGoalPlan(morning, days);
+    assert.equal(days.remainingWeekWorkdays, 0);
+    assert.equal(days.remainingWorkdays, scenario.remainingMonth);
+    assert.equal(plan.todayTargetCents, 0);
+    assert.equal(plan.weekTargetCents, scenario.weekActual * 100);
+    assert.equal(hooks.calculateMorningGoalPerformance(morning, "week").balanceCents, 0);
+    assert.equal(hooks.calculateMorningGoalPerformance(morning, "month").remainingCents, (scenario.monthGoal - scenario.monthActual) * 100);
+  }
+});
+
+test("semana toda fechada zera suas metas mesmo havendo venda registrada em dia fechado", () => {
+  const morning = septemberStartWorkspace([1, 2, 3, 4, 5].map((day) => ({ date: `2026-09-0${day}`, reason: "Sem expediente" })), 1, {
+    goals: {
+      today: { target: 0, actual: 50 },
+      week: { target: 0, actual: 100 },
+      month: { target: 26000, actual: 100 },
+    },
+  });
+  const plan = hooks.calculateMorningRemainingGoalPlan(morning, context(morning));
+  assert.equal(context(morning).weekWorkdays, 0);
+  assert.equal(plan.weekTargetCents, 0);
+  assert.equal(plan.todayTargetCents, 0);
+  assert.equal(morning.goals.month.actual, 100);
+});
+
+test("diária arredonda diretamente o saldo mensal sem herdar um centavo do arredondamento semanal", () => {
+  const morning = workspace({
+    today: "2026-11-27", week_start: "2026-11-23", week_end: "2026-11-29",
+    monthly_goal: 0.01,
+    goals: { today: { actual: 0 }, week: { actual: 0 }, month: { target: 0.01, actual: 0 } },
+    professionals: [{ id: "seller-a", name: "Ana", goal_amount: 0.01, actual_month: 0, actual_week: 0, actual_today: 0 }],
+  });
+  const days = context(morning);
+  const plan = hooks.calculateMorningRemainingGoalPlan(morning, days);
+  assert.equal(days.remainingWorkdays, 3);
+  assert.equal(days.remainingWeekWorkdays, 2);
+  assert.equal(plan.weekTargetCents, 1);
+  assert.equal(Math.round(plan.weekTargetCents / days.remainingWeekWorkdays), 1);
+  assert.equal(plan.todayTargetCents, 0, "um centavo dividido por três dias arredonda para zero hoje");
+});
+
+test("cumprir as diárias recalculadas encerra o mês exatamente, inclusive os centavos finais", () => {
+  const scenarios = [
+    { today: "2026-11-27", weekStart: "2026-11-23", weekEnd: "2026-11-29", expected: 33 },
+    { today: "2026-11-28", weekStart: "2026-11-23", weekEnd: "2026-11-29", expected: 34 },
+    { today: "2026-11-30", weekStart: "2026-11-30", weekEnd: "2026-11-30", expected: 33 },
+  ];
+  let soldMonthCents = 0;
+  for (const scenario of scenarios) {
+    const soldWeekCents = scenario.today === "2026-11-30" ? 0 : soldMonthCents;
+    const morning = workspace({
+      today: scenario.today, week_start: scenario.weekStart, week_end: scenario.weekEnd,
+      monthly_goal: 1,
+      goals: {
+        today: { actual: 0 }, week: { actual: soldWeekCents / 100 },
+        month: { target: 1, actual: soldMonthCents / 100 },
+      },
+      professionals: [{ id: "seller-a", name: "Ana", goal_amount: 1, actual_month: soldMonthCents / 100, actual_week: soldWeekCents / 100, actual_today: 0 }],
+    });
+    const plan = hooks.calculateMorningRemainingGoalPlan(morning, context(morning));
+    assert.equal(plan.todayTargetCents, scenario.expected);
+    assert.equal(sum(plan.todayTargetsCents.values()), scenario.expected);
+    soldMonthCents += plan.todayTargetCents;
+    morning.goals.month.actual = soldMonthCents / 100;
+    morning.goals.week.actual = (soldWeekCents + plan.todayTargetCents) / 100;
+    morning.goals.today.actual = plan.todayTargetCents / 100;
+    morning.professionals[0].actualMonth = morning.goals.month.actual;
+    morning.professionals[0].actualWeek = morning.goals.week.actual;
+    morning.professionals[0].actualToday = morning.goals.today.actual;
+    assert.equal(hooks.calculateMorningRemainingGoalPlan(morning, context(morning)).todayTargetCents, scenario.expected);
+    assert.equal(hooks.calculateMorningGoalPerformance(morning, "today").remainingCents, 0);
+    if (scenario.today === "2026-11-30") {
+      assert.equal(hooks.calculateMorningGoalPerformance(morning, "month").remainingCents, 0);
+    }
+  }
+  assert.equal(soldMonthCents, 100);
+});
+
+test("configuração pendente ou ausência de participantes não produz metas operacionais", () => {
+  for (const morning of [
+    septemberStartWorkspace([], 1, { configured: false }),
+    septemberStartWorkspace([], 1, { professionals: [{ id: "seller-a", name: "Ana", good_morning_seller_enabled: false, goal_amount: 26000 }] }),
+  ]) {
+    const plan = hooks.calculateMorningRemainingGoalPlan(morning, context(morning));
+    assert.equal(plan.todayTargetCents, 0);
+    assert.equal(plan.weekTargetCents, 0);
+    assert.equal(sum(plan.todayTargetsCents.values()), 0);
+    assert.equal(sum(plan.weekTargetsCents.values()), 0);
   }
 });

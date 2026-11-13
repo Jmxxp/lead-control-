@@ -47,11 +47,14 @@ declare
 begin
   v_result := app_private.rebalance_good_morning_with_configuration_cutoff(v_base);
 
-  -- The old SQL split this same collective daily target as 2359.48 / 65.48,
-  -- whereas the frontend used monthly deficits at the start of the day.
-  if (v_result #>> '{goals,today,target}')::numeric is distinct from 2424.96
-     or (v_result #>> '{professionals,0,goal_today_target_cents}')::bigint is distinct from 130894
-     or (v_result #>> '{professionals,1,goal_today_target_cents}')::bigint is distinct from 111602 then
+  -- The opening monthly balance is 115346 over 25 remaining open days.
+  -- Individual shares use each seller's monthly deficit at the start of today.
+  if (v_result #>> '{goals,today,target}')::numeric is distinct from 4613.84
+     or (v_result #>> '{goals,week,target}')::numeric is distinct from 33909.36
+     or (v_result #>> '{professionals,0,goal_today_target_cents}')::bigint is distinct from 249044
+     or (v_result #>> '{professionals,1,goal_today_target_cents}')::bigint is distinct from 212340
+     or v_result->>'goal_rebalance_strategy' is distinct from 'remaining_month_opening_balance_v3'
+     or v_result->>'daily_goal_strategy' is distinct from 'remaining_month_opening_balance_v3' then
     raise exception 'Daily SQL shares differ from monthly opening deficits: %', v_result;
   end if;
 
@@ -71,7 +74,7 @@ begin
     end if;
   end loop;
 
-  -- A weekly target with an odd cent exposes queue-dependent tie breaking.
+  -- Changing queue order must not change financial targets or balances.
   v_rotated := app_private.rebalance_good_morning_with_configuration_cutoff(
     v_base || jsonb_build_object('professionals', jsonb_build_array(
       v_base #> '{professionals,1}', v_base #> '{professionals,2}', v_base #> '{professionals,0}'
@@ -113,8 +116,8 @@ begin
      or (v_holiday->>'week_allocation_workdays')::integer is distinct from 5
      or (v_holiday->>'month_allocation_workdays_from_week_start')::integer is distinct from 26
      or v_holiday->>'weekly_goal_strategy' is distinct from 'remaining_month_nominal_week_quotas_v2'
-     or (v_holiday #>> '{goals,week,target}')::numeric is distinct from 25153.85
-     or (v_holiday #>> '{goals,today,target}')::numeric is distinct from 2424.96
+     or (v_holiday #>> '{goals,week,target}')::numeric is distinct from 33909.36
+     or (v_holiday #>> '{goals,today,target}')::numeric is distinct from 4613.84
      or v_holiday #> '{goals,month,actual}' is distinct from v_result #> '{goals,month,actual}'
      or v_holiday #> '{goals,week,actual}' is distinct from v_result #> '{goals,week,actual}' then
     raise exception 'Retroactive holiday failed to recalculate or changed sales';
@@ -125,28 +128,28 @@ begin
   v_holiday := app_private.rebalance_good_morning_with_configuration_cutoff(
     v_snapshot || '{"closed_days":[{"date":"2026-09-14","reason":"Retroactive holiday"}]}'::jsonb
   );
-  if (v_result #>> '{goals,today,target}')::numeric is distinct from 1250
-     or (v_holiday #>> '{goals,week,target}')::numeric is distinct from 8000
-     or (v_holiday #>> '{goals,today,target}')::numeric is distinct from 1250
-     or (v_holiday #>> '{individual_remaining_totals_cents,today}')::bigint is distinct from 125000
+  if (v_result #>> '{goals,today,target}')::numeric is distinct from 1307.69
+     or (v_holiday #>> '{goals,week,target}')::numeric is distinct from 8230.77
+     or (v_holiday #>> '{goals,today,target}')::numeric is distinct from 1307.69
+     or (v_holiday #>> '{individual_remaining_totals_cents,today}')::bigint is distinct from 130769
      or (v_holiday #>> '{goals,today,actual}')::numeric is distinct from 1000
      or (v_holiday->>'initial_configuration_cutoff_applied')::boolean is distinct from true then
     raise exception 'Retroactive holiday failed with the initial configuration snapshot';
   end if;
 
-  -- A future holiday within a partially open week must increase the daily
-  -- quota, never reduce the weekly share of the monthly target.
+  -- Removing a future open day increases the daily target and replans the
+  -- remaining weekly share from the same monthly opening balance.
   v_changed := app_private.rebalance_good_morning_with_configuration_cutoff(
     v_snapshot || '{"closed_days":[{"date":"2026-09-17","reason":"Future holiday"}]}'::jsonb
   );
-  if (v_changed #>> '{goals,week,target}')::numeric is distinct from 8000
-     or (v_changed #>> '{goals,today,target}')::numeric is distinct from 1666.67
+  if (v_changed #>> '{goals,week,target}')::numeric is distinct from 7250
+     or (v_changed #>> '{goals,today,target}')::numeric is distinct from 1416.67
      or (v_changed->>'remaining_workdays_in_week')::integer is distinct from 3
      or (v_changed->>'workdays_in_week')::integer is distinct from 5
      or (v_changed->>'week_allocation_workdays')::integer is distinct from 6
      or (v_changed->>'month_allocation_workdays_from_week_start')::integer is distinct from 15
      or (v_changed #>> '{goals,month,actual}')::numeric is distinct from 9000 then
-    raise exception 'A future holiday diluted the weekly quota or did not raise the daily target';
+    raise exception 'A future holiday failed to replan the week or raise the daily target';
   end if;
 
   -- A holiday in an already settled prior week changes the monthly calendar,
@@ -164,7 +167,7 @@ begin
     v_snapshot || '{"closed_days":[{"date":"2026-09-16","reason":"Closed today"}]}'::jsonb
   );
   if (v_changed #>> '{goals,today,target}')::numeric is distinct from 0
-     or (v_changed #>> '{goals,week,target}')::numeric is distinct from 8000
+     or (v_changed #>> '{goals,week,target}')::numeric is distinct from 7250
      or (v_changed #>> '{goals,today,actual}')::numeric is distinct from 1000
      or (v_changed->>'today_is_working_day')::boolean is distinct from false then
     raise exception 'A closed day retained a daily quota or lost revenue';
@@ -187,14 +190,14 @@ begin
     raise exception 'A fully closed current week retained a quota or lost its real sales';
   end if;
 
-  -- A partially closed future week still keeps its full nominal weight.
+  -- A holiday in a future week also reduces remaining monthly open days.
   v_changed := app_private.rebalance_good_morning_with_configuration_cutoff(
     v_snapshot || '{"closed_days":[{"date":"2026-09-22","reason":"Future partial closure"}]}'::jsonb
   );
   if (v_changed->>'month_allocation_workdays_from_week_start')::integer is distinct from 15
-     or (v_changed #>> '{goals,week,target}')::numeric is distinct from 8000
-     or (v_changed #>> '{goals,today,target}')::numeric is distinct from 1250 then
-    raise exception 'A partial closure in a future week shifted this week quota';
+     or (v_changed #>> '{goals,week,target}')::numeric is distinct from 8666.67
+     or (v_changed #>> '{goals,today,target}')::numeric is distinct from 1416.67 then
+    raise exception 'A future-week holiday did not redistribute the monthly opening balance';
   end if;
 
   -- Closing a whole future week redistributes its share before that week starts.
@@ -206,8 +209,8 @@ begin
   );
   if (v_changed->>'month_allocation_workdays_from_week_start')::integer is distinct from 9
      or (v_changed->>'remaining_workdays_in_month')::integer is distinct from 7
-     or (v_changed #>> '{goals,week,target}')::numeric is distinct from 13333.33
-     or (v_changed #>> '{goals,today,target}')::numeric is distinct from 2583.33 then
+     or (v_changed #>> '{goals,week,target}')::numeric is distinct from 12714.29
+     or (v_changed #>> '{goals,today,target}')::numeric is distinct from 2428.57 then
     raise exception 'A fully closed future week retained a monthly share';
   end if;
 

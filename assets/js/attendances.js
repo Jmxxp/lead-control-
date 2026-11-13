@@ -1525,6 +1525,11 @@
         payload.weeklyGoalStrategy,
         ""
       )),
+      goalRebalanceStrategy: String(firstDefined(
+        payload.goal_rebalance_strategy,
+        payload.goalRebalanceStrategy,
+        ""
+      )),
       individualGoalStrategy: String(firstDefined(
         payload.individual_goal_strategy,
         payload.individualGoalStrategy,
@@ -1699,9 +1704,7 @@
   }
 
   function morningUsesServerTeamGoals(morning = state.morning) {
-    return morning?.goalStrategy === "hierarchical_weekly_daily_team_balance_v1"
-      && (!morning?.closedDays?.length
-        || morning?.weeklyGoalStrategy === "remaining_month_nominal_week_quotas_v2");
+    return morning?.goalRebalanceStrategy === "remaining_month_opening_balance_v3";
   }
 
   function morningEffectiveActualCents(morning, key) {
@@ -2045,40 +2048,31 @@
       todayTargetsCents: emptyTargets(),
       weekTargetsCents: emptyTargets(),
     };
-    if (!participants.length
-      || !context?.weekAllocationWorkdays
-      || !context.remainingMonthAllocationWorkdaysFromWeekStart) {
+    if (morning?.configured === false || !participants.length || !context) {
       return emptyPlan;
     }
 
     const positiveDifferenceCents = (left, right) => Math.max(morningMoneyCents(left) - morningMoneyCents(right), 0);
     const snapshotActive = morning?.configurationActualSnapshotActive === true;
     const monthGoalCents = morningMoneyCents(morning?.goals?.month?.target || morning?.monthlyGoal);
-    const monthActualBeforeWeekCents = positiveDifferenceCents(
-      snapshotActive ? morning?.actualMonthAtConfiguration : morning?.goals?.month?.actual,
-      snapshotActive ? morning?.actualWeekAtConfiguration : morning?.goals?.week?.actual
-    );
-    const monthBalanceAtWeekStartCents = Math.max(monthGoalCents - monthActualBeforeWeekCents, 0);
-    const weekTargetCents = Math.round(
-      monthBalanceAtWeekStartCents
-      * context.weekAllocationWorkdays
-      / context.remainingMonthAllocationWorkdaysFromWeekStart
-    );
-    const weekTargetsCents = calculateMorningWeeklyTargetShares(morning, weekTargetCents);
-
-    const todayActualCents = morningMoneyCents(morning?.goals?.today?.actual);
-    const todayBeforeConfigurationCents = Math.min(morningMoneyCents(morning?.actualTodayBeforeConfiguration), todayActualCents);
+    const monthActualBeforeTodayCents = snapshotActive
+      ? morningMoneyCents(morning?.actualMonthAtConfiguration)
+      : positiveDifferenceCents(morning?.goals?.month?.actual, morning?.goals?.today?.actual);
+    const monthOpeningBalanceCents = Math.max(monthGoalCents - monthActualBeforeTodayCents, 0);
     const weekActualBeforeTodayCents = snapshotActive
       ? morningMoneyCents(morning?.actualWeekAtConfiguration)
-      : Math.max(
-        morningMoneyCents(morning?.goals?.week?.actual)
-        - todayActualCents
-        + todayBeforeConfigurationCents,
-        0
-      );
-    const weekBalanceTodayCents = Math.max(weekTargetCents - weekActualBeforeTodayCents, 0);
-    const todayTargetCents = context.todayIsWorkingDay && context.remainingWeekWorkdays
-      ? Math.round(weekBalanceTodayCents / context.remainingWeekWorkdays)
+      : positiveDifferenceCents(morning?.goals?.week?.actual, morning?.goals?.today?.actual);
+    const remainingWeekAllocationCents = context.remainingWorkdays > 0
+      ? Math.round(
+        monthOpeningBalanceCents * context.remainingWeekWorkdays / context.remainingWorkdays
+      )
+      : 0;
+    const weekTargetCents = context.weekWorkdays > 0
+      ? weekActualBeforeTodayCents + remainingWeekAllocationCents
+      : 0;
+    const weekTargetsCents = calculateMorningWeeklyTargetShares(morning, weekTargetCents);
+    const todayTargetCents = context.todayIsWorkingDay && context.remainingWorkdays > 0
+      ? Math.round(monthOpeningBalanceCents / context.remainingWorkdays)
       : 0;
     // O alvo diário da equipe permanece fixo durante o expediente. A divisão
     // entre vendedores olha o déficit mensal no início do dia: quem está mais
@@ -2399,8 +2393,8 @@
       ? `<small>Total vendido hoje: ${escapeHtml(formatCurrency(goal.actual))} · Antes da configuração: ${escapeHtml(formatCurrency(state.morning.actualTodayBeforeConfiguration))}</small>`
       : "";
     const dailyDivisionDetail = key === "today" && context
-      ? `<small>${context.todayIsWorkingDay && context.remainingWeekWorkdays > 0
-        ? `Saldo da semana dividido por ${context.remainingWeekWorkdays} ${context.remainingWeekWorkdays === 1 ? "dia aberto restante" : "dias abertos restantes"}`
+      ? `<small>${context.todayIsWorkingDay && context.remainingWorkdays > 0
+        ? `Saldo do mês dividido por ${context.remainingWorkdays} ${context.remainingWorkdays === 1 ? "dia aberto restante" : "dias abertos restantes"}`
         : "Sem expediente hoje"}</small>`
       : "";
     return `<article class="attendance-morning-goal is-${key} is-${performance.status}">
@@ -6175,8 +6169,9 @@
             eligible_professional_count: "integer (people currently participating)",
             goal_strategy: "hierarchical_weekly_daily_team_balance_v1",
             weekly_goal_strategy: "remaining_month_nominal_week_quotas_v2",
+            goal_rebalance_strategy: "remaining_month_opening_balance_v3",
             individual_goal_strategy: "team_remaining_personalized_v3",
-            daily_goal_strategy: "remaining_team_balance (compatibility marker)",
+            daily_goal_strategy: "remaining_month_opening_balance_v3",
             historical_actuals_strategy: "full_operational_month_with_initial_configuration_cutoff_v1",
             actual_today_before_configuration: "numeric (purchases already registered before the month's first valid configuration)",
             initial_configuration_cutoff_applied: "boolean",
@@ -6232,8 +6227,8 @@
         "Admin e a própria loja configuram dias sem expediente; Agência permanece somente leitura.",
         "Dias sem expediente aceitam apenas o mês atual, de segunda a sábado, sem duplicatas; motivo vazio vira Sem expediente.",
         "Meta, divisão, fila e dias sem expediente são salvos atomicamente pela RPC v2; não há fallback silencioso após a capability ser liberada.",
-        "A meta semanal nasce do saldo mensal e do peso nominal de segunda a sábado de cada semana, proporcional nas bordas do mês; semanas inteiras sem expediente não recebem peso.",
-        "Feriados em semanas parcialmente abertas preservam a quota semanal e reduzem os dias de divisão; a diária usa o saldo da semana até ontem dividido pelos dias abertos restantes, incluindo hoje.",
+        "A diária divide o saldo mensal na abertura do dia pelos dias abertos restantes do mês, incluindo hoje; domingos e dias sem expediente têm diária zero.",
+        "A meta semanal soma o realizado da semana anterior a hoje à parcela do saldo mensal correspondente aos dias abertos restantes da semana. Quando a semana inteira não tem expediente, sua meta é zero; ao terminar uma semana com expediente, preserva-se o realizado anterior a hoje.",
         "O alvo diário individual fecha em centavos com o alvo da equipe e é ponderado pelo déficit mensal de cada participante no início do dia; vendas do expediente não transformam o alvo em uma meta móvel.",
         "O saldo assinado compara o realizado ao alvo fixo e preserva excedentes da equipe e de cada vendedor, em vez de limitar o resultado a zero.",
         "A projeção mensal usa o ritmo médio dos dias úteis transcorridos e pode ultrapassar 100% sem esconder o valor projetado.",

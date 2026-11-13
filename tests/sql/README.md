@@ -37,7 +37,13 @@ de login e encerra com `ROLLBACK`.
 Vendedor após `20261113144514_stabilize_good_morning_goal_apportionment.sql`.
 Usa apenas JSON sintético, sem usuários ou dados de lojas. Confere o rateio
 diário pelo déficit mensal, soma dos alvos e saldos em centavos, independência
-da fila e cotas semanais que não diminuem com feriados parciais. Confere também
+da fila e redistribuição do saldo mensal na abertura de cada dia. Confere também
 feriado retroativo com e sem corte da primeira configuração, aumento da diária
 quando há menos dias abertos, redistribuição de semanas inteiramente fechadas,
 vendas preservadas e calendário sem dias restantes. Encerra com `ROLLBACK`.
+
+`good-morning-month-opening-balance.sql` reproduz a divergência entre cota
+semanal antiga e necessidade mensal, sem usar IDs ou dados pessoais de lojas.
+Valida a diária diretamente pelo saldo mensal até ontem, o saldo semanal
+replanejado, estabilidade intradiária, feriado futuro, snapshot e o centavo
+que seria perdido por um arredondamento intermediário. Encerra com `ROLLBACK`.

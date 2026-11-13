@@ -61,7 +61,7 @@ test("valida mês atual, domingo, duplicata, limite e tamanho do motivo", () => 
   });
 });
 
-test("fallback exclui feriados dos dias abertos e preserva o peso nominal de semanas parcialmente abertas", () => {
+test("calendário exclui feriados dos dias abertos e mantém contadores nominais legados para compatibilidade", () => {
   const regular = hooks.calculateMorningWorkingDayContext(
     "2026-09-08",
     "2026-09-07",

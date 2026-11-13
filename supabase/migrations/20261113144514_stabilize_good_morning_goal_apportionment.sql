@@ -1,6 +1,6 @@
--- Bom Dia Vendedor: nominal weekly quotas and consistent daily seller shares.
--- Partial closures preserve the weekly quota and concentrate it on open days.
--- Fully closed weeks have no quota; open weeks absorb their nominal weight.
+-- Bom Dia Vendedor: redistribute the opening monthly balance over open days.
+-- Weekly planning follows the same daily opening balance instead of freezing
+-- a quota that could leave the daily target below the month's remaining need.
 -- Daily targets use each seller's monthly deficit at the start of the day.
 -- All financial ties use stable IDs; the response keeps the original queue order.
 
@@ -39,8 +39,8 @@ declare
   v_team_month_actual_cents bigint := 0;
   v_team_week_actual_cents bigint := 0;
   v_team_today_actual_cents bigint := 0;
-  v_team_actual_before_week_cents bigint := 0;
   v_team_week_actual_before_today_cents bigint := 0;
+  v_team_month_opening_balance_cents bigint := 0;
   v_team_week_goal_cents bigint := 0;
   v_team_day_goal_cents bigint := 0;
   v_unallocated_month_balance_cents bigint := 0;
@@ -141,10 +141,9 @@ begin
       and not (generated.day_value::date = any(v_closed_days))
   ) as calendar;
 
-  -- Weeks divide the monthly balance by their nominal Monday-Saturday
-  -- length, including partial weeks at month boundaries. A partial closure
-  -- changes only the daily divisor. A fully closed week has zero weight,
-  -- so no monthly quota is reserved for a week that cannot receive sales.
+  -- Legacy calendar reference counters remain available to earlier API
+  -- consumers. V3 targets below use only the remaining open days, not these
+  -- nominal week weights.
   with nominal_calendar as (
     select
       generated.day_value::date as day_value,
@@ -216,12 +215,15 @@ begin
     )::bigint,
     0
   );
-  v_team_actual_before_week_cents := greatest(
-    v_team_month_actual_cents - v_team_week_actual_cents,
-    0
-  );
   v_team_week_actual_before_today_cents := greatest(
     v_team_week_actual_cents - v_team_today_actual_cents,
+    0
+  );
+  v_team_month_opening_balance_cents := greatest(
+    v_team_month_goal_cents - greatest(
+      v_team_month_actual_cents - v_team_today_actual_cents,
+      0
+    ),
     0
   );
   if v_configured and v_remaining_workdays_in_month = 0 then
@@ -354,16 +356,20 @@ begin
     v_enabled_count
   from pg_catalog.generate_subscripts(v_enabled, 1) as indexes(item_index);
 
+  -- Re-plan the remaining part of the week from today's opening monthly
+  -- balance. Past weekly sales are part of the total weekly target; today's
+  -- new sales leave both this target and the daily target fixed intraday.
   if v_configured and v_enabled_count > 0
-     and v_month_allocation_workdays_from_week_start > 0 then
-    v_team_week_goal_cents := pg_catalog.round(
-      greatest(
-        v_team_month_goal_cents - v_team_actual_before_week_cents,
-        0
-      )::numeric
-      * v_week_allocation_workdays::numeric
-      / v_month_allocation_workdays_from_week_start::numeric
-    )::bigint;
+     and v_workdays_in_week > 0 then
+    v_team_week_goal_cents := v_team_week_actual_before_today_cents;
+    if v_remaining_workdays_in_month > 0
+       and v_remaining_workdays_in_week > 0 then
+      v_team_week_goal_cents := v_team_week_goal_cents + pg_catalog.round(
+        v_team_month_opening_balance_cents::numeric
+        * v_remaining_workdays_in_week::numeric
+        / v_remaining_workdays_in_month::numeric
+      )::bigint;
+    end if;
   else
     v_team_week_goal_cents := 0;
   end if;
@@ -419,13 +425,15 @@ begin
   from pg_catalog.generate_subscripts(v_enabled, 1) as indexes(item_index);
 
   if v_today_is_working_day
+     and v_configured
      and v_enabled_count > 0
-     and v_remaining_workdays_in_week > 0 then
-    v_team_day_goal_cents := app_private.good_morning_seller_remaining_daily_goal_cents(
-      v_team_week_goal_cents,
-      v_team_week_actual_before_today_cents,
-      v_remaining_workdays_in_week
-    );
+     and v_remaining_workdays_in_month > 0 then
+    -- Divide the monthly balance directly: rounding a weekly quota first can
+    -- otherwise add or lose a cent before the daily division.
+    v_team_day_goal_cents := pg_catalog.round(
+      v_team_month_opening_balance_cents::numeric
+      / v_remaining_workdays_in_month::numeric
+    )::bigint;
   else
     v_team_day_goal_cents := 0;
   end if;
@@ -518,8 +526,11 @@ begin
       v_month_allocation_workdays_from_week_start,
     -- Mantido para frontends anteriores confiarem nos alvos calculados pelo SQL.
     'goal_strategy', 'hierarchical_weekly_daily_team_balance_v1',
+    -- Compatibility marker for the already-published frontend, which trusts
+    -- these server targets. The explicit v3 marker identifies the real formula.
     'weekly_goal_strategy', 'remaining_month_nominal_week_quotas_v2',
-    'daily_goal_strategy', 'remaining_team_balance',
+    'goal_rebalance_strategy', 'remaining_month_opening_balance_v3',
+    'daily_goal_strategy', 'remaining_month_opening_balance_v3',
     'working_calendar_strategy', 'monday_saturday_store_closed_days_v1',
     'has_unallocated_month_balance', v_unallocated_month_balance_cents > 0,
     'unallocated_month_balance', v_unallocated_month_balance_cents::numeric / 100
