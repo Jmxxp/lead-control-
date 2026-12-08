@@ -3738,17 +3738,6 @@ video {
     background: transparent;
   }
 
-  .attendance-analysis-header {
-    padding: 14px;
-    border-radius: 15px;
-  }
-
-  .attendance-analysis-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
   .attendance-analysis-kpi {
     min-height: 88px;
     padding: 12px 10px;
@@ -3830,20 +3819,9 @@ video {
   }
 
   .attendance-professional-row {
-    gap: 8px;
-    padding: 12px 8px;
+    gap: 14px;
+    padding: 14px;
     border-radius: 12px;
-  }
-
-  .attendance-professional-copy > strong {
-    font-size: 0.87rem;
-    font-weight: 700;
-  }
-
-  .attendance-professional-copy > span,
-  .attendance-professional-result small {
-    font-size: 0.72rem;
-    line-height: 1.45;
   }
 
   .attendance-analysis-export-section {

@@ -3560,12 +3560,16 @@
 
   function renderEmbeddedAttendanceProfessionals(rows, analysisState) {
     if (!rows.length) return `<div class="attendance-analysis-empty"><i class="fa-solid fa-user-tie" aria-hidden="true"></i><strong>Sem profissionais neste recorte</strong><span>Ajuste os filtros para ampliar a leitura.</span></div>`;
-    const maxTotal = Math.max(...rows.map((item) => item.total), 1);
-    return rows.map((item, index) => {
+    return rows.map((item) => {
       const selected = analysisState.professionalId
         ? analysisState.professionalId === item.id
         : analysisState.filters.professional === item.name;
-      return `<button class="attendance-professional-row${selected ? " is-selected" : ""}" type="button" data-attendance-analysis-professional="${escapeHtml(item.name)}" data-attendance-analysis-professional-id="${escapeHtml(item.id)}" aria-pressed="${String(selected)}" aria-label="${escapeHtml(`Analisar atendimentos de ${item.name}`)}"><b>${index + 1}</b><span class="attendance-professional-avatar" aria-hidden="true">${escapeHtml(initials(item.name))}</span><span class="attendance-professional-copy"><strong>${escapeHtml(item.name)}</strong><span>${item.total} atendimento${item.total === 1 ? "" : "s"} · ${item.purchases} compra${item.purchases === 1 ? "" : "s"} · ${item.budgets} orçamento${item.budgets === 1 ? "" : "s"} · ${item.other} outro${item.other === 1 ? "" : "s"}</span><i aria-hidden="true"><b style="width:${Math.max(Math.round((item.total / maxTotal) * 100), 5)}%"></b></i></span><span class="attendance-professional-result"><strong>${formatAnalysisPercent(item.attendanceConversion)}</strong><small>conversão</small><span>${escapeHtml(formatCurrency(item.revenue))}</span></span></button>`;
+      const activity = [["Atendimentos", item.total], ["Compras", item.purchases], ["Orçamentos", item.budgets], ["Outros", item.other]];
+      return `<button class="attendance-professional-row${selected ? " is-selected" : ""}" type="button" data-attendance-analysis-professional="${escapeHtml(item.name)}" data-attendance-analysis-professional-id="${escapeHtml(item.id)}" aria-pressed="${String(selected)}" aria-label="${escapeHtml(`Analisar atendimentos de ${item.name}`)}">
+        <span class="attendance-professional-heading"><span class="attendance-professional-avatar" aria-hidden="true">${escapeHtml(initials(item.name))}</span><strong>${escapeHtml(item.name)}</strong><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></span>
+        <span class="attendance-professional-financial"><span class="attendance-professional-revenue"><small>Faturamento</small><strong>${escapeHtml(formatCurrency(item.revenue))}</strong></span><span class="attendance-professional-conversion"><small>Conversão</small><strong>${formatAnalysisPercent(item.attendanceConversion)}</strong></span></span>
+        <span class="attendance-professional-activity">${activity.map(([label, value]) => `<span><small>${label}</small><strong>${value}</strong></span>`).join("")}</span>
+      </button>`;
     }).join("");
   }
 
@@ -3625,7 +3629,7 @@
       <div class="attendance-analysis-toolbar">
         <label class="attendance-analysis-period"><span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i>Período</span><select data-attendance-embedded-period aria-label="Período da análise">${periods.map(([value, label]) => `<option value="${value}" ${analysisState.period === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>
         <label class="attendance-search"><span class="attendance-sr-only">Buscar na análise</span><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-attendance-analysis-search value="${escapeHtml(analysisState.filters.search)}" placeholder="Cliente, telefone, CPF ou OS" aria-label="Buscar na análise de atendimentos" /></label>
-        <button class="attendance-filter-button${analysisState.filtersOpen || filterCount ? " is-active" : ""}" type="button" data-attendance-analysis-toggle aria-expanded="${String(analysisState.filtersOpen)}" aria-controls="attendanceAnalysisFilters"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Filtros</span><b data-attendance-analysis-filter-count ${filterCount ? "" : "hidden"}>${filterCount}</b></button>
+        <div class="attendance-analysis-toolbar-actions"><button class="attendance-filter-button${analysisState.filtersOpen || filterCount ? " is-active" : ""}" type="button" data-attendance-analysis-toggle aria-expanded="${String(analysisState.filtersOpen)}" aria-controls="attendanceAnalysisFilters"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Filtros</span><b data-attendance-analysis-filter-count ${filterCount ? "" : "hidden"}>${filterCount}</b></button><button class="attendance-icon-button" type="button" data-attendance-embedded-refresh aria-label="Atualizar análise" title="Atualizar análise"><i class="fa-solid fa-arrow-rotate-right" aria-hidden="true"></i></button></div>
       </div>
       ${embeddedAttendanceFilterPanel(analysisState)}
       <div class="attendance-analysis-scope"><p role="status" aria-live="polite"><strong>${escapeHtml(dateLabel)}</strong><span>${escapeHtml(scope.join(" · "))}</span></p>${selectedProfessional
@@ -3645,10 +3649,8 @@
     const records = analysisState.records;
     const metrics = analysisState.metrics || embeddedAttendanceMetricData(records);
     const range = embeddedAttendanceRange(analysisState);
-    const sourceLabel = `${analysisState.detailTotal} atendimento${analysisState.detailTotal === 1 ? "" : "s"} no recorte`;
     analysisState.root.removeAttribute("aria-busy");
-    analysisState.root.innerHTML = `<section class="attendance-analysis">
-      <header class="attendance-analysis-header"><div class="attendance-analysis-title"><span class="attendance-analysis-title-icon"><i class="fa-solid fa-chart-line" aria-hidden="true"></i></span><div><p class="attendance-eyebrow">Análise de Atendimentos</p><h2>${escapeHtml(analysisState.store.name)}</h2><span>${escapeHtml(range.label)} · ${escapeHtml(sourceLabel)}</span></div></div><div class="attendance-analysis-header-actions"><button class="attendance-icon-button" type="button" data-attendance-embedded-refresh aria-label="Atualizar análise" title="Atualizar"><i class="fa-solid fa-arrow-rotate-right" aria-hidden="true"></i></button><span class="attendance-scope-badge"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>Dados desta loja</span></div></header>
+    analysisState.root.innerHTML = `<section class="attendance-analysis" aria-label="${escapeHtml(`Atendimentos de ${analysisState.store.name}`)}">
       ${embeddedAttendanceControls(analysisState, range)}
       ${embeddedAttendanceFinanceMarkup(metrics, analysisState)}
       ${embeddedAttendanceMetricCards(metrics)}
