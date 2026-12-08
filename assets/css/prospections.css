@@ -2763,6 +2763,60 @@ body.is-prospections-module .prospection-view .store-settings-fields .config-sav
   border-left: 4px solid var(--account-color);
   border-radius: 10px;
   background: linear-gradient(120deg, color-mix(in srgb, var(--account-color) 10%, var(--surface)), var(--surface));
+  min-width: 0;
+  max-width: 100%;
+}
+
+.prospection-insight-identity > .prospection-account-identity {
+  flex: 1 1 0%;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.prospection-insight-identity .prospection-account-identity > div {
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.prospection-insight-identity .prospection-account-identity :is(strong, span, small) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.prospection-dialog:has(.prospection-prospec-analysis, .prospection-bonus-filters) .prospection-dialog-body {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.prospection-dialog:has(.prospection-bonus-filters) .prospection-dialog-body > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 480px) {
+  .prospection-dialog:has(.prospection-bonus-filters) .prospection-insight-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .prospection-dialog:has(.prospection-bonus-filters) .prospection-insight-kpis article:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .prospection-dialog:has(.prospection-bonus-filters) .prospection-insight-kpis :is(span, small) {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .prospection-dialog:has(.prospection-bonus-filters) .prospection-insight-kpis strong {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
+  }
 }
 
 .prospection-insight-identity .prospection-account-identity small {
@@ -3217,6 +3271,7 @@ body.is-prospections-module .prospection-view .prospection-icon-action.is-danger
 
 .prospection-prospec-analysis {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
 }
@@ -4412,6 +4467,39 @@ body.is-dark .prospection-import-metrics article {
 
 .prospection-analysis-period-overview[open] > summary {
   margin-bottom: 12px;
+}
+
+.prospection-prospec-analysis .calendar-day.is-outside-period {
+  background: var(--surface-soft) !important;
+  color: var(--muted) !important;
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.prospection-prospec-analysis .calendar-day.is-outside-period .calendar-day-count {
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.prospection-analysis-footer {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.prospection-analysis-footer .prospection-button {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.4;
+  text-align: center;
+}
+
+@media (max-width: 700px) {
+  .prospection-analysis-footer .prospection-button {
+    width: 100%;
+  }
 }
 
 .prospection-prospec-analysis .admin-professional-select-button {

@@ -60,7 +60,7 @@ test("cada entrada externa restaura o mês atual, inclusive ao reabrir a mesma l
   assert.equal(context().period, "monthly");
 });
 
-test("inspecionar vendedor, abrir/fechar registros e navegar calendário preservam o intervalo", async () => {
+test("inspecionar vendedor e registros preserva o intervalo; a seta seleciona o próximo mês completo", async () => {
   const { hooks, listeners, context, applyNovember } = setup();
   hooks.openAnalysis("store-1");
   applyNovember();
@@ -71,10 +71,12 @@ test("inspecionar vendedor, abrir/fechar registros e navegar calendário preserv
   assert.deepEqual(Array.from(hooks.analysisRowsForContext(context()), (row) => row.id), ["old-bia"]);
   hooks.openAnalysisRecordsDialog(context(), "bia");
   hooks.closeAnalysisRecordsDialog(context());
-  const button = { dataset: { prospectionAction: "calendar-next" } };
-  await listeners.click({ target: { closest() { return button; } } });
   assert.equal(context().startDate, "2026-11-01");
   assert.equal(context().endDate, "2026-11-30");
+  const button = { dataset: { prospectionAction: "calendar-next" } };
+  await listeners.click({ target: { closest() { return button; } } });
+  assert.equal(context().startDate, "2026-12-01");
+  assert.equal(context().endDate, "2026-12-31");
   assert.equal(context().professionalId, "bia");
   assert.equal(context().calendarDate.getMonth(), 11);
 });

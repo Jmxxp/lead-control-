@@ -160,7 +160,9 @@ test("gráficos personalizados preservam o fim dos intervalos maiores que 62 dia
   const markup = hooks.analysisTrendMarkup("store-1", context());
   assert.match(markup, /Total 1 · pico 1/);
   assert.doesNotMatch(markup, /Total 2 ·/);
-  assert.equal((markup.match(/Total 0 · pico 0/g) || []).length, 2);
+  // Retornos e compras são resultados da coorte criada no recorte, mesmo se
+  // ocorreram depois: as três séries devem fechar com a mesma prospecção.
+  assert.equal((markup.match(/Total 1 · pico 1/g) || []).length, 3);
 });
 
 test("responsáveis antigos identificados por nome e registros sem responsável permanecem filtráveis", () => {

@@ -72,6 +72,7 @@
   let analysisPeriod = "monthly";
   let analysisProfessionalId = "all";
   let analysisQueryFilters = createAnalysisQueryFilters();
+  let analysisFiltersOpen = null;
   let analysisRecordFilters = null;
   let analysisRecordReturnFocus = null;
   let bonusStoreId = "";
@@ -745,11 +746,8 @@
   function setEmbeddedAnalysisPeriod(state, period) {
     if (!["daily", "weekly", "monthly", "yearly"].includes(period)) return;
     state.period = period;
-    const context = embeddedAnalysisContext(state);
-    const window = analysisPeriodWindow(period, context);
-    state.startDate = formatDateInput(window.start);
-    state.endDate = formatDateInput(addDays(window.end, -1));
-    state.calendarDate = window.start;
+    Object.assign(state, analysisPresetRange(period, state.endDate || analysisDateKey()));
+    state.calendarDate = analysisLocalDate(state.startDate);
     state.recordFilters = null;
     renderEmbeddedProspectionContent(state);
   }
@@ -763,7 +761,7 @@
     }
 
     const access = embeddedAnalysisStore(embeddedBridge, storeId);
-    const today = new Date();
+    const today = analysisLocalDate(analysisDateKey());
     const state = {
       root: mount,
       bridge: embeddedBridge,
@@ -774,6 +772,7 @@
       endDate: formatDateInput(today),
       professionalId: "all",
       queryFilters: createAnalysisQueryFilters(),
+      filtersOpen: null,
       calendarDate: today,
       recordFilters: null,
       recordReturnFocus: null,
@@ -788,6 +787,7 @@
       onChange: null,
       onSubmit: null,
       onKeydown: null,
+      onToggle: null,
     };
     embeddedAnalysisStates.set(mount, state);
     mount.classList.add("prospection-embedded-analysis");
@@ -802,8 +802,7 @@
       else if (action === "select-analysis-professional") selectAnalysisProfessional(embeddedAnalysisContext(state), button.dataset.professionalId || "all");
       else if (action === "clear-analysis-filters") clearAnalysisFilters(embeddedAnalysisContext(state));
       else if (action === "calendar-prev" || action === "calendar-next") {
-        state.calendarDate = addMonths(state.calendarDate, action === "calendar-prev" ? -1 : 1);
-        renderEmbeddedProspectionContent(state);
+        moveAnalysisCalendar(embeddedAnalysisContext(state), action === "calendar-prev" ? -1 : 1);
       } else if (action === "apply-date-shortcut") {
         const range = shortcutRange(button.dataset.shortcutValue || "this-month");
         state.startDate = formatDateInput(range.start);
@@ -814,7 +813,9 @@
         renderEmbeddedProspectionContent(state);
       } else if (action === "show-professional-records") {
         openAnalysisRecordsDialog(embeddedAnalysisContext(state), button.dataset.professionalId || "all");
-      } else if (action === "close-analysis-records") closeAnalysisRecordsDialog(embeddedAnalysisContext(state));
+      } else if (action === "export-analysis") exportAnalysis(embeddedAnalysisContext(state));
+      else if (action === "export-analysis-records") exportAnalysis(embeddedAnalysisContext(state), state.recordFilters);
+      else if (action === "close-analysis-records") closeAnalysisRecordsDialog(embeddedAnalysisContext(state));
       else if (action === "clear-analysis-record-filters") resetAnalysisRecordFilters(embeddedAnalysisContext(state));
       if (event.target.closest("[data-embedded-prospection-retry]")) loadEmbeddedProspectionAnalysis(state);
     };
@@ -835,10 +836,14 @@
         closeAnalysisRecordsDialog(embeddedAnalysisContext(state));
       }
     };
+    state.onToggle = (event) => {
+      if (event.target.matches("[data-prospection-analysis-filter-panel]")) state.filtersOpen = event.target.open;
+    };
     mount.addEventListener("click", state.onClick);
     mount.addEventListener("input", state.onInput);
     mount.addEventListener("change", state.onChange);
     mount.addEventListener("submit", state.onSubmit);
+    mount.addEventListener("toggle", state.onToggle, true);
     document.addEventListener("keydown", state.onKeydown);
 
     if (!access.store || access.reason) {
@@ -860,6 +865,7 @@
       if (state.onInput) mount.removeEventListener("input", state.onInput);
       if (state.onChange) mount.removeEventListener("change", state.onChange);
       if (state.onSubmit) mount.removeEventListener("submit", state.onSubmit);
+      if (state.onToggle) mount.removeEventListener("toggle", state.onToggle, true);
       if (state.onKeydown) document.removeEventListener("keydown", state.onKeydown);
       embeddedAnalysisStates.delete(mount);
     }
@@ -946,6 +952,7 @@
     analysisPeriod = "monthly";
     analysisProfessionalId = "all";
     analysisQueryFilters = createAnalysisQueryFilters();
+    analysisFiltersOpen = null;
     bonusStoreId = "";
     bonusStartDate = "";
     bonusEndDate = "";
@@ -1809,6 +1816,7 @@
   }
 
   function closeDialogs() {
+    bonusRequest += 1;
     forceCloseDialogs();
   }
 
@@ -1857,36 +1865,39 @@
   }
 
   function calendarMarkup(storeId, context = null) {
-    const activeCalendarDate = context?.calendarDate || calendarDate;
+    const scope = context || currentAnalysisContext();
+    const activeCalendarDate = scope.calendarDate || analysisLocalDate(scope.startDate);
     const year = activeCalendarDate.getFullYear();
     const month = activeCalendarDate.getMonth();
     const firstDay = new Date(year, month, 1);
     const offset = (firstDay.getDay() + 6) % 7;
     const days = new Date(year, month + 1, 0).getDate();
     const goal = analysisSettingsFor(storeId, context).dailyGoal;
-    const storeRows = analysisProspectSource(context).filter((row) => row.storeId === storeId && analysisProfessionalMatches(row, context?.professionalId, context) && analysisQueryMatches(row, context));
+    const storeRows = analysisRowsForContext(scope);
     const weekdays = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
     const cells = weekdays.map((weekday) => `<div class="weekday-cell">${weekday}</div>`);
     cells.push(...Array.from({ length: offset }, () => `<div class="calendar-empty"></div>`));
     for (let day = 1; day <= days; day += 1) {
       const start = new Date(year, month, day);
-      const end = addDays(start, 1);
-      const count = storeRows.filter((row) => isInWindow(row.createdAt, { start, end })).length;
-      const returnedCount = storeRows.filter((row) => isInWindow(row.returnedAt, { start, end })).length;
-      const purchasedCount = storeRows.filter((row) => isInWindow(row.purchasedAt, { start, end })).length;
+      const key = formatDateInput(start);
+      const inRange = key >= scope.startDate && key <= scope.endDate;
+      const dayWindow = analysisDateWindow(key, key);
+      const dayRows = storeRows.filter((row) => isInWindow(row.createdAt, dayWindow));
+      const count = dayRows.length;
+      const returnedCount = dayRows.filter((row) => Boolean(row.returnedAt)).length;
+      const purchasedCount = dayRows.filter((row) => Boolean(row.purchasedAt)).length;
       const ratio = Math.min(count / Math.max(1, goal), 1);
       const darkMode = document.body.classList.contains("is-dark");
       const hue = Math.round((darkMode ? 0 : 4) + ratio * (darkMode ? 142 : 126));
       const lightness = Math.round((darkMode ? 22 : 88) + ratio * (darkMode ? 16 : -38));
       const background = `hsl(${hue} 76% ${lightness}%)`;
       const color = darkMode || ratio > 0.58 ? "#ffffff" : "#0f172a";
-      const today = new Date();
-      const isToday = start.getFullYear() === today.getFullYear() && start.getMonth() === today.getMonth() && start.getDate() === today.getDate();
-      cells.push(`<div class="calendar-day${isToday ? " is-today" : ""}${count > goal ? " is-over-goal" : ""}" style="background:${background};color:${color}" title="${count} prospecções feitas, ${returnedCount} viram a loja, ${purchasedCount} compraram"><span class="calendar-day-number">${day}</span><strong class="calendar-day-count">${count}</strong></div>`);
+      const isToday = key === analysisDateKey();
+      cells.push(`<div class="calendar-day${isToday ? " is-today" : ""}${!inRange ? " is-outside-period" : ""}${count > goal ? " is-over-goal" : ""}" data-analysis-calendar-date="${key}" data-analysis-calendar-count="${count}" style="background:${background};color:${color}" title="${inRange ? `${count} prospecções criadas neste dia; dessas, ${returnedCount} retornaram e ${purchasedCount} compraram` : "Fora do período aplicado na análise"}"><span class="calendar-day-number">${day}</span><strong class="calendar-day-count">${inRange ? count : "—"}</strong></div>`);
     }
     const monthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(firstDay);
     const titleId = context?.embedded ? "embedded-prospection-calendar-title" : "prospection-calendar-title";
-    return `<section class="calendar-panel" aria-labelledby="${titleId}"><div class="calendar-header"><div><h3 id="${titleId}">Calendário de meta</h3><p>Mês exibido · mesmos responsáveis e parâmetros da análise.</p></div><div class="calendar-controls"><button class="prospection-button is-quiet" type="button" ${analysisActionAttributes(context, "calendar-prev")} aria-label="Mês anterior"><i class="fa-solid fa-chevron-left"></i></button><strong>${escapeHtml(monthLabel)}</strong><button class="prospection-button is-quiet" type="button" ${analysisActionAttributes(context, "calendar-next")} aria-label="Próximo mês"><i class="fa-solid fa-chevron-right"></i></button></div></div><div class="calendar-grid" role="grid" aria-label="Metas diárias de ${escapeHtml(monthLabel)}">${cells.join("")}</div></section>`;
+    return `<section class="calendar-panel" aria-labelledby="${titleId}"><div class="calendar-header"><div><h3 id="${titleId}">Calendário de prospecções</h3><p>Mesmo período da análise. As setas selecionam o mês completo.</p></div><div class="calendar-controls"><button class="prospection-button is-quiet" type="button" ${analysisActionAttributes(context, "calendar-prev")} aria-label="Mês anterior"><i class="fa-solid fa-chevron-left"></i></button><strong>${escapeHtml(monthLabel)}</strong><button class="prospection-button is-quiet" type="button" ${analysisActionAttributes(context, "calendar-next")} aria-label="Próximo mês"><i class="fa-solid fa-chevron-right"></i></button></div></div><div class="calendar-grid" role="grid" aria-label="Prospecções de ${escapeHtml(monthLabel)}">${cells.join("")}</div></section>`;
   }
 
   function insightScopeStoreId(requestedStoreId = "") {
@@ -2057,6 +2068,71 @@
     return matchesProfessionalFilter(row, selectedValue ?? context?.professionalId ?? analysisProfessionalId);
   }
 
+  function analysisDateKey(value = new Date()) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return String(value);
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(value));
+    const get = (type) => parts.find((part) => part.type === type)?.value;
+    return `${get("year")}-${get("month")}-${get("day")}`;
+  }
+
+  function analysisLocalDate(key) {
+    return new Date(`${key}T12:00:00`);
+  }
+
+  function analysisDayStart(key) {
+    const [year, month, day] = key.split("-").map(Number);
+    const target = Date.UTC(year, month - 1, day);
+    let instant = target;
+    const formatter = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const parts = formatter.formatToParts(new Date(instant));
+      const get = (type) => Number(parts.find((part) => part.type === type)?.value || 0);
+      const rendered = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
+      const difference = target - rendered;
+      if (!difference) break;
+      instant += difference;
+    }
+    return new Date(instant);
+  }
+
+  function analysisDateWindow(startDate, endDate) {
+    return { start: analysisDayStart(startDate), end: analysisDayStart(formatDateInput(addDays(analysisLocalDate(endDate), 1))) };
+  }
+
+  function analysisPresetRange(period, anchor = analysisDateKey()) {
+    const date = analysisLocalDate(anchor);
+    let start = date;
+    let end = date;
+    if (period === "weekly") {
+      start = startOfWeek(date);
+      end = addDays(start, 6);
+    } else if (period === "monthly") {
+      start = startOfMonth(date);
+      end = addDays(addMonths(start, 1), -1);
+    } else if (period === "yearly") {
+      start = new Date(date.getFullYear(), 0, 1, 12);
+      end = new Date(date.getFullYear(), 11, 31, 12);
+    }
+    return { startDate: formatDateInput(start), endDate: formatDateInput(end) };
+  }
+
+  function moveAnalysisCalendar(context, direction) {
+    const reference = context.calendarDate || analysisLocalDate(context.startDate || analysisDateKey());
+    const month = addMonths(reference, direction);
+    const range = analysisPresetRange("monthly", formatDateInput(month));
+    if (context.embedded) {
+      Object.assign(context.state, range, { period: "monthly", calendarDate: month, recordFilters: null });
+      renderEmbeddedProspectionContent(context.state);
+    } else {
+      analysisStartDate = range.startDate;
+      analysisEndDate = range.endDate;
+      analysisPeriod = "monthly";
+      calendarDate = month;
+      analysisRecordFilters = null;
+      openAnalysis(context.storeId, { preserveFilters: true });
+    }
+  }
+
   function createAnalysisQueryFilters() {
     return { search: "", tag: "all", probability: "all", returned: "all", purchased: "all" };
   }
@@ -2115,7 +2191,7 @@
   }
 
   function clearAnalysisFilters(context) {
-    const today = new Date();
+    const today = analysisLocalDate(analysisDateKey());
     if (context.embedded) {
       Object.assign(context.state, { period: "monthly", professionalId: "all", queryFilters: createAnalysisQueryFilters(), startDate: formatDateInput(startOfMonth(today)), endDate: formatDateInput(today), calendarDate: today, recordFilters: null });
       renderEmbeddedProspectionContent(context.state);
@@ -2135,12 +2211,12 @@
 
   function analysisPeriodWindow(period = analysisPeriod, context = null) {
     const activePeriod = period || context?.period || analysisPeriod;
-    if (activePeriod === "custom") {
-      const range = dateRange(context?.startDate ?? analysisStartDate, context?.endDate ?? analysisEndDate);
-      return { ...range, label: "período personalizado" };
-    }
-    const mappedPeriod = { daily: "today", weekly: "week", monthly: "month", yearly: "year" }[activePeriod] || "month";
-    const window = periodWindow(mappedPeriod);
+    const range = {
+      startDate: context?.startDate || analysisStartDate,
+      endDate: context?.endDate || analysisEndDate,
+    };
+    if (!range.startDate || !range.endDate) Object.assign(range, analysisPresetRange(activePeriod));
+    const window = analysisDateWindow(range.startDate, range.endDate);
     return { ...window, label: { daily: "dia", weekly: "semana", monthly: "mês", yearly: "ano" }[activePeriod] || "mês" };
   }
 
@@ -2150,9 +2226,10 @@
   }
 
   function analysisOverviewMarkup(storeId, context = null) {
-    const definitions = [["daily", "Hoje"], ["weekly", "Semana"], ["monthly", "Mês"], ["yearly", "Ano"]];
+    const definitions = [["daily", "Dia"], ["weekly", "Semana"], ["monthly", "Mês"], ["yearly", "Ano"]];
     return `<section class="admin-store-metrics" aria-label="Resumo por período dos responsáveis selecionados">${definitions.map(([period, label]) => {
-      const rows = analysisRowsForPeriod(storeId, period, true, context);
+      const scopedContext = { ...(context || currentAnalysisContext()), ...analysisPresetRange(period, context?.endDate || analysisEndDate || analysisDateKey()), period };
+      const rows = analysisRowsForPeriod(storeId, period, true, scopedContext);
       const returned = rows.filter((row) => Boolean(row.returnedAt)).length;
       const purchased = rows.filter((row) => Boolean(row.purchasedAt)).length;
       return `<div><strong>${rows.length}</strong><span>${label}</span><em>${returned} retornaram</em><em class="admin-purchase-count">${purchased} compraram</em></div>`;
@@ -2211,55 +2288,52 @@
   }
 
   function analysisTrendBuckets(period = analysisPeriod, context = null) {
-    const now = new Date();
-    let starts = [];
-    let customMonthly = false;
-    let customWindow = null;
-    if (period === "daily") {
-      const start = startOfDay(now);
-      starts = Array.from({ length: 24 }, (_, index) => new Date(start.getTime() + index * 3600000));
-    } else if (period === "weekly") {
-      const start = startOfWeek(now);
-      starts = Array.from({ length: 7 }, (_, index) => addDays(start, index));
-    } else if (period === "yearly") {
-      const start = new Date(now.getFullYear(), 0, 1);
-      starts = Array.from({ length: 12 }, (_, index) => addMonths(start, index));
-    } else if (period === "custom") {
-      const window = analysisPeriodWindow("custom", context);
-      customWindow = window;
-      const total = Math.max(1, Math.ceil((window.end - window.start) / 86400000));
-      customMonthly = total > 62;
-      if (customMonthly) {
-        const firstMonth = startOfMonth(window.start);
-        const lastDay = addDays(window.end, -1);
-        const months = (lastDay.getFullYear() - firstMonth.getFullYear()) * 12 + lastDay.getMonth() - firstMonth.getMonth() + 1;
-        starts = Array.from({ length: months }, (_, index) => addMonths(firstMonth, index));
-      } else starts = Array.from({ length: total }, (_, index) => addDays(window.start, index));
-    } else {
-      const start = startOfMonth(now);
-      const total = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      starts = Array.from({ length: total }, (_, index) => addDays(start, index));
+    const scope = context || currentAnalysisContext();
+    const window = analysisPeriodWindow(period, scope);
+    const startKey = scope.startDate || analysisDateKey(window.start);
+    const endKey = scope.endDate || analysisDateKey(new Date(window.end.getTime() - 1));
+    const totalDays = Math.round((new Date(`${endKey}T00:00:00Z`) - new Date(`${startKey}T00:00:00Z`)) / 86400000) + 1;
+    if (period === "daily" && totalDays === 1) {
+      const hours = Math.ceil((window.end - window.start) / 3600000);
+      return Array.from({ length: hours }, (_, index) => {
+        const start = new Date(window.start.getTime() + index * 3600000);
+        const end = new Date(Math.min(start.getTime() + 3600000, window.end.getTime()));
+        const label = `${new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(start)}h`;
+        return { start, end, label, weekend: false };
+      });
     }
-    return starts.map((start, index) => {
-      let end = period === "daily" ? new Date(start.getTime() + 3600000) : period === "yearly" || customMonthly ? addMonths(start, 1) : addDays(start, 1);
-      const label = period === "daily" ? `${String(index).padStart(2, "0")}h` : customMonthly ? new Intl.DateTimeFormat("pt-BR", { month: "short", year: "2-digit" }).format(start).replace(".", "") : period === "yearly" ? new Intl.DateTimeFormat("pt-BR", { month: "short" }).format(start).replace(".", "") : period === "custom" ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" }).format(start) : String(start.getDate());
-      if (customWindow) {
-        start = new Date(Math.max(start.getTime(), customWindow.start.getTime()));
-        end = new Date(Math.min(end.getTime(), customWindow.end.getTime()));
-      }
-      return { start, end, label, weekend: start.getDay() === 0 || start.getDay() === 6 };
+    const monthly = period === "yearly" || totalDays > 62;
+    const first = analysisLocalDate(startKey);
+    const last = analysisLocalDate(endKey);
+    const firstMonth = startOfMonth(first);
+    const count = monthly ? (last.getFullYear() - first.getFullYear()) * 12 + last.getMonth() - first.getMonth() + 1 : totalDays;
+    return Array.from({ length: count }, (_, index) => {
+      const date = monthly ? addMonths(firstMonth, index) : addDays(first, index);
+      const next = monthly ? addMonths(date, 1) : addDays(date, 1);
+      const start = new Date(Math.max(analysisDayStart(formatDateInput(date)).getTime(), window.start.getTime()));
+      const end = new Date(Math.min(analysisDayStart(formatDateInput(next)).getTime(), window.end.getTime()));
+      const label = monthly
+        ? new Intl.DateTimeFormat("pt-BR", { month: "short", ...(first.getFullYear() !== last.getFullYear() ? { year: "2-digit" } : {}) }).format(date).replace(".", "")
+        : period === "custom" ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" }).format(date) : String(date.getDate());
+      return { start, end, label, weekend: date.getDay() === 0 || date.getDay() === 6 };
     });
   }
 
-  function analysisTrendMarkup(storeId, context = null) {
-    const activePeriod = context?.period || analysisPeriod;
-    const storeRows = analysisRowsForContext(context || currentAnalysisContext());
-    const buckets = analysisTrendBuckets(activePeriod, context);
+  function analysisTrendData(storeId, context = null) {
+    const scope = context || currentAnalysisContext();
+    const buckets = analysisTrendBuckets(scope.period, scope);
+    const rows = analysisRowsForContext(scope);
     const series = [
       { key: "createdAt", label: "Prospecções", color: "#2f80ed" },
       { key: "returnedAt", label: "Vieram à loja", color: "#2fc49a" },
       { key: "purchasedAt", label: "Compraram", color: "#d48616" },
-    ].map((item) => ({ ...item, values: buckets.map((bucket) => storeRows.filter((row) => isInWindow(row[item.key], bucket)).length) }));
+    ].map((item) => ({ ...item, values: buckets.map((bucket) => rows.filter((row) => isInWindow(row.createdAt, bucket) && (item.key === "createdAt" || Boolean(row[item.key]))).length) }));
+    return { buckets, series };
+  }
+
+  function analysisTrendMarkup(storeId, context = null) {
+    const activePeriod = context?.period || analysisPeriod;
+    const { buckets, series } = analysisTrendData(storeId, context);
     const goal = ["weekly", "monthly"].includes(activePeriod) ? analysisSettingsFor(storeId, context).dailyGoal : 0;
     const maxValue = Math.max(1, goal, ...series.flatMap((item) => item.values));
     const width = 1080;
@@ -2284,7 +2358,7 @@
     }).join("");
     const labels = buckets.map((bucket, index) => index % labelEvery || (index !== 0 && index !== buckets.length - 1 && buckets.length > 35 && index % labelEvery) ? "" : `<text class="admin-line-label${bucket.weekend ? " is-weekend" : ""}" x="${x(index)}" y="${height - 18}">${escapeHtml(bucket.label)}</text>`).join("");
     const legend = series.map((item) => `<span style="--series-color:${item.color}"><i></i><b>${item.label}</b><small>Total ${item.values.reduce((sum, value) => sum + value, 0)} · pico ${Math.max(0, ...item.values)}</small></span>`).join("");
-    return `<section class="admin-trend-chart is-${activePeriod}"><div class="admin-trend-heading"><div class="admin-trend-title"><strong>Evolução</strong><span>Prospecções, retornos e compras</span></div><div class="admin-trend-legend">${legend}</div></div><svg class="admin-line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Gráfico de desempenho no período">${vertical}${horizontal}${goalLine}${paths}<g>${labels}</g></svg></section>`;
+    return `<section class="admin-trend-chart is-${activePeriod}"><div class="admin-trend-heading"><div class="admin-trend-title"><strong>Evolução das prospecções</strong><span>Resultados agrupados pela data de criação da prospecção.</span></div><div class="admin-trend-legend">${legend}</div></div><svg class="admin-line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Gráfico de desempenho no período">${vertical}${horizontal}${goalLine}${paths}<g>${labels}</g></svg></section>`;
   }
 
   function analysisRows(storeIds, context = null) {
@@ -2292,7 +2366,8 @@
     const startDate = context?.startDate ?? analysisStartDate;
     const endDate = context?.endDate ?? analysisEndDate;
     const professionalId = context?.professionalId ?? analysisProfessionalId;
-    return analysisProspectSource(context).filter((row) => allowed.has(row.storeId) && isInOptionalRange(row.createdAt, startDate, endDate) && matchesProfessionalFilter(row, professionalId) && analysisQueryMatches(row, context));
+    const window = analysisDateWindow(startDate, endDate);
+    return analysisProspectSource(context).filter((row) => allowed.has(row.storeId) && isInWindow(row.createdAt, window) && matchesProfessionalFilter(row, professionalId) && analysisQueryMatches(row, context));
   }
 
   function currentAnalysisContext() {
@@ -2310,6 +2385,7 @@
       endDate: analysisEndDate,
       professionalId: analysisProfessionalId,
       queryFilters: analysisQueryFilters,
+      filtersOpen: analysisFiltersOpen,
       calendarDate,
     };
   }
@@ -2329,20 +2405,17 @@
       endDate: state.endDate,
       professionalId: state.professionalId,
       queryFilters: state.queryFilters,
+      filtersOpen: state.filtersOpen,
       calendarDate: state.calendarDate,
     };
   }
 
   function analysisRowsForContext(context) {
-    return context.period === "custom"
-      ? analysisRows([context.storeId], context)
-      : analysisRowsForPeriod(context.storeId, context.period, true, context);
+    return analysisRows([context.storeId], context);
   }
 
   function analysisRangeLabel(context) {
-    if (context.period === "custom") return `${formatInputDateDisplay(context.startDate)} a ${formatInputDateDisplay(context.endDate)}`;
-    const labels = { daily: "Hoje", weekly: "Esta semana", monthly: "Este mês", yearly: "Este ano" };
-    return labels[context.period] || "Este mês";
+    return `${formatInputDateDisplay(context.startDate)} a ${formatInputDateDisplay(context.endDate)}`;
   }
 
   function analysisControlMarkup({ label, icon, control }) {
@@ -2360,7 +2433,8 @@
     const filters = context.queryFilters || createAnalysisQueryFilters();
     const activeCount = Object.entries(filters).filter(([key, value]) => key === "search" ? Boolean(value) : value !== "all").length;
     const probabilityOptions = `<option value="all"${filters.probability === "all" ? " selected" : ""}>Todos os status</option>${Object.entries(PROBABILITIES).map(([value, item]) => `<option value="${value}"${filters.probability === value ? " selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}`;
-    return `<details class="prospection-panel prospection-custom-query prospection-analysis-filter-panel"><summary class="prospection-analysis-filter-summary"><span><i class="fa-solid fa-sliders" aria-hidden="true"></i><strong>Filtros de Prospecções</strong><small>${activeCount ? `${activeCount} parâmetro${activeCount === 1 ? " ativo" : "s ativos"}` : "Período, responsável e resultados"}</small></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary><div class="prospection-analysis-filter-content">
+    const expanded = context.filtersOpen ?? (typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 701px)").matches : true);
+    return `<details class="prospection-panel prospection-custom-query prospection-analysis-filter-panel" data-prospection-analysis-filter-panel${expanded ? " open" : ""}><summary class="prospection-analysis-filter-summary"><span><i class="fa-solid fa-sliders" aria-hidden="true"></i><strong>Período e filtros de Prospecções</strong><small>${escapeHtml(analysisRangeLabel(context))}${activeCount ? ` · ${activeCount} parâmetro${activeCount === 1 ? " ativo" : "s ativos"}` : " · responsável, busca e resultados"}</small></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary><div class="prospection-analysis-filter-content">
       ${dateShortcutsMarkup("analysis", context.startDate, context.endDate, context)}
       <form ${formIdentity} class="prospection-insight-filters prospection-analysis-query-fields${context.embedded ? " is-embedded" : ""}">
         ${storeField}
@@ -2374,7 +2448,7 @@
         ${analysisControlMarkup({ label: "Compra", icon: "fa-bag-shopping", control: `<select name="purchased"><option value="all"${filters.purchased === "all" ? " selected" : ""}>Todas</option><option value="yes"${filters.purchased === "yes" ? " selected" : ""}>Comprou</option><option value="no"${filters.purchased === "no" ? " selected" : ""}>Não comprou</option></select>` })}
         <div class="prospection-analysis-filter-actions"><button class="prospection-button is-secondary" type="button" ${analysisActionAttributes(context, "clear-analysis-filters")}><i class="fa-solid fa-eraser" aria-hidden="true"></i>Limpar filtros</button><button class="prospection-button" type="submit"><i class="fa-solid fa-filter" aria-hidden="true"></i>Aplicar análise</button></div>
       </form>
-      <p class="prospection-analysis-filter-help">Datas consideram a criação da prospecção. Retornos e compras pertencem aos registros desse período.</p>
+      <p class="prospection-analysis-filter-help">Datas de criação em São Paulo, com o dia final completo. Retornos e compras são resultados dessas prospecções, mesmo que ocorram depois.</p>
     </div></details>`;
   }
 
@@ -2384,13 +2458,14 @@
     const store = context.store || { id: context.storeId, name: "Cliente" };
     return `<div class="prospection-prospec-analysis${context.embedded ? " is-embedded" : ""}" style="--store-accent:${escapeHtml(config.accentColor)}">
       ${insightIdentityMarkup(store, `${analysisRangeLabel(context)} · ${rows.length} registros · meta ${config.dailyGoal}/dia`, context)}
-      <section class="prospection-analysis-scope" aria-label="Escopo da análise"><div><span>Prospecções · ${escapeHtml(analysisRangeLabel(context))}</span><strong tabindex="-1" data-analysis-scope-focus>${escapeHtml(analysisProfessionalLabel(context))}</strong><small>${rows.length} registro${rows.length === 1 ? "" : "s"} no período selecionado</small></div><div class="prospection-analysis-scope-actions">${context.professionalId !== "all" ? `<button class="prospection-button is-secondary" type="button" ${analysisActionAttributes(context, "select-analysis-professional")} data-professional-id="all"><i class="fa-solid fa-users" aria-hidden="true"></i>Todos os responsáveis</button>` : ""}<button class="prospection-button is-quiet" type="button" ${analysisActionAttributes(context, "show-professional-records")} data-professional-id="${escapeHtml(context.professionalId)}"><i class="fa-solid fa-list" aria-hidden="true"></i>Ver registros</button></div></section>
+      <section class="prospection-analysis-scope" aria-label="Escopo da análise"><div><span>Prospecções · ${escapeHtml(analysisRangeLabel(context))}</span><strong tabindex="-1" data-analysis-scope-focus>${escapeHtml(analysisProfessionalLabel(context))}</strong><small>${rows.length} registro${rows.length === 1 ? "" : "s"} no período selecionado</small></div><div class="prospection-analysis-scope-actions">${context.professionalId !== "all" ? `<button class="prospection-button is-secondary" type="button" ${analysisActionAttributes(context, "select-analysis-professional")} data-professional-id="all"><i class="fa-solid fa-users" aria-hidden="true"></i>Todos os responsáveis</button>` : ""}<button class="prospection-button is-quiet" type="button" ${analysisActionAttributes(context, "show-professional-records")} data-professional-id="${escapeHtml(context.professionalId)}"><i class="fa-solid fa-list" aria-hidden="true"></i>Localizar prospecção</button></div></section>
       ${analysisPeriodControlsMarkup(context)}
       ${analysisCustomQueryMarkup(context)}
       ${analysisComparisonMarkup(context.storeId, rows, context)}
       <div class="admin-analysis-grid"><div class="admin-professional-performance-slot">${analysisProfessionalPanelMarkup(context.storeId, rows, context)}</div><div class="admin-campaign-performance-slot">${analysisCampaignPanelMarkup(context.storeId, rows, context)}</div><div class="admin-store-chart">${analysisTrendMarkup(context.storeId, context)}</div></div>
-      <details class="prospection-analysis-period-overview"><summary>Comparar hoje, semana, mês e ano</summary>${analysisOverviewMarkup(context.storeId, context)}</details>
+      <details class="prospection-analysis-period-overview"><summary>Comparar dia, semana, mês e ano de ${escapeHtml(formatInputDateDisplay(context.endDate))}</summary><p class="prospection-analysis-filter-help">Comparação separada: intervalos que contêm a data final da análise.</p>${analysisOverviewMarkup(context.storeId, context)}</details>
       ${calendarMarkup(context.storeId, context)}
+      <div class="prospection-analysis-footer"><button class="prospection-button is-secondary" type="button" ${analysisActionAttributes(context, "export-analysis")}><i class="fa-solid fa-file-csv" aria-hidden="true"></i>Exportar registros deste período</button></div>
     </div>`;
   }
 
@@ -2421,9 +2496,10 @@
   function analysisRecordPeriodWindow(context, period) {
     if (period === "all") return { start: null, end: null };
     if (period === "current") return analysisPeriodWindow(context.period, context);
-    if (period === "lastWeek") return periodWindow("lastWeek");
-    if (period === "lastMonth") return periodWindow("lastMonth");
-    return analysisPeriodWindow({ today: "daily", week: "weekly", month: "monthly", year: "yearly" }[period] || "monthly", context);
+    const today = analysisLocalDate(analysisDateKey());
+    const mapped = { today: "today", week: "week", month: "month", year: "year", lastWeek: "lastWeek", lastMonth: "lastMonth" }[period] || "month";
+    const window = periodWindow(mapped, today);
+    return analysisDateWindow(formatDateInput(window.start), formatDateInput(addDays(window.end, -1)));
   }
 
   function filteredAnalysisRecords(context, filters) {
@@ -2457,7 +2533,7 @@
   function analysisRecordsDialogMarkup(context, filters) {
     const result = analysisRecordListMarkup(context, filters);
     const titleId = context.embedded ? "embedded-prospection-analysis-records-title" : "prospection-analysis-records-title";
-    const periodOptions = [["current", "Período da análise"], ["today", "Hoje"], ["week", "Esta semana"], ["lastWeek", "Semana passada"], ["month", "Este mês"], ["lastMonth", "Mês passado"], ["year", "Este ano"], ["all", "Todo o histórico"]];
+    const periodOptions = [["current", `Período da análise · ${analysisRangeLabel(context)}`], ["today", "Hoje"], ["week", "Esta semana"], ["lastWeek", "Semana passada"], ["month", "Este mês"], ["lastMonth", "Mês passado"], ["year", "Este ano"], ["all", "Todo o histórico"]];
     const probabilityOptions = `<option value="all"${filters.probability === "all" ? " selected" : ""}>Todos</option>${Object.entries(PROBABILITIES).map(([value, item]) => `<option value="${value}"${filters.probability === value ? " selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}`;
     return `<div class="prospection-dialog-backdrop prospection-analysis-records-backdrop" data-prospection-analysis-records-dialog><section class="prospection-dialog is-wide prospection-analysis-records-dialog" role="dialog" aria-modal="true" aria-labelledby="${titleId}"><header class="prospection-dialog-header"><div><p class="eyebrow">Detalhamento</p><h2 id="${titleId}">Prospecções</h2></div><button class="prospection-dialog-close" type="button" ${analysisActionAttributes(context, "close-analysis-records")} aria-label="Fechar lista"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header><div class="prospection-dialog-body">
       <form class="prospection-analysis-record-filters" data-analysis-record-filters>
@@ -2470,14 +2546,14 @@
         ${analysisControlMarkup({ label: "Compra", icon: "fa-bag-shopping", control: `<select name="purchased" data-analysis-record-filter><option value="all"${filters.purchased === "all" ? " selected" : ""}>Todas</option><option value="yes"${filters.purchased === "yes" ? " selected" : ""}>Comprou</option><option value="no"${filters.purchased === "no" ? " selected" : ""}>Não comprou</option></select>` })}
         <button class="prospection-button is-secondary prospection-analysis-record-clear" type="button" ${analysisActionAttributes(context, "clear-analysis-record-filters")}><i class="fa-solid fa-eraser" aria-hidden="true"></i>Limpar</button>
       </form>
-      <div class="prospection-analysis-records-summary"><strong data-analysis-record-count>${result.rows.length} registro${result.rows.length === 1 ? "" : "s"}</strong><span>Filtros combináveis, sempre nesta loja.</span></div>
+      <div class="prospection-analysis-records-summary"><strong data-analysis-record-count>${result.rows.length} registro${result.rows.length === 1 ? "" : "s"}</strong><button class="prospection-button is-secondary" type="button" ${analysisActionAttributes(context, "export-analysis-records")}><i class="fa-solid fa-file-csv" aria-hidden="true"></i>Exportar esta lista</button></div>
       <div class="prospection-analysis-records-list" data-analysis-record-results aria-live="polite">${result.markup}</div>
     </div></section></div>`;
   }
 
-  function openAnalysisRecordsDialog(context, professionalId = "all") {
+  function openAnalysisRecordsDialog(context, professionalId = "all", initialFilters = null) {
     const owner = context.embedded ? context.state.root : root;
-    const filters = { ...createAnalysisRecordFilters(professionalId), ...(context.queryFilters || {}) };
+    const filters = initialFilters || { ...createAnalysisRecordFilters(professionalId), ...(context.queryFilters || {}) };
     setAnalysisRecordReturnFocus(context, document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setAnalysisRecordFilters(context, filters);
     owner.querySelector("[data-prospection-analysis-records-dialog]")?.remove();
@@ -2512,7 +2588,57 @@
     const filters = analysisRecordFiltersFor(context);
     if (!filters || !Object.prototype.hasOwnProperty.call(filters, control.name)) return;
     filters[control.name] = control.value;
+    if (control.name === "period" && control.value !== "current") {
+      let startDate;
+      let endDate;
+      if (control.value === "all") {
+        const keys = analysisProspectSource(context).filter((row) => row.storeId === context.storeId && row.createdAt).map((row) => analysisDateKey(row.createdAt)).sort();
+        startDate = keys[0] || analysisDateKey();
+        endDate = [keys[keys.length - 1] || "", analysisDateKey()].sort().pop();
+      } else {
+        const window = analysisRecordPeriodWindow(context, control.value);
+        startDate = analysisDateKey(window.start);
+        endDate = analysisDateKey(new Date(window.end.getTime() - 1));
+      }
+      const nextFilters = { ...filters, period: "current" };
+      if (context.embedded) {
+        Object.assign(context.state, { startDate, endDate, period: "custom", calendarDate: analysisLocalDate(startDate), recordFilters: null });
+        renderEmbeddedProspectionContent(context.state);
+      } else {
+        analysisStartDate = startDate;
+        analysisEndDate = endDate;
+        analysisPeriod = "custom";
+        calendarDate = analysisLocalDate(startDate);
+        openAnalysis(context.storeId, { preserveFilters: true });
+      }
+      const nextContext = context.embedded ? embeddedAnalysisContext(context.state) : currentAnalysisContext();
+      openAnalysisRecordsDialog(nextContext, nextFilters.professionalId, nextFilters);
+      return;
+    }
     syncAnalysisRecordsDialog(context);
+  }
+
+  function analysisExportRows(context, filters = null) {
+    const rows = filters ? filteredAnalysisRecords(context, filters) : analysisRowsForContext(context);
+    const dateTime = (value) => value ? new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).format(new Date(value)) : "";
+    return [["Cliente", "Nome", "Responsável pela prospecção", "Criada em (São Paulo)", "Telefone", "CPF", "Status", "Etiquetas", "Retornou em (São Paulo)", "Comprou em (São Paulo)", "Valor da compra", "OS"], ...rows.map((row) => [context.store?.name || row.storeName || "Cliente", row.name, row.professionalName || "Sem responsável", dateTime(row.createdAt), row.phone, row.cpf, PROBABILITIES[row.probability]?.label || "", (row.tagValues || []).join(" | "), dateTime(row.returnedAt), dateTime(row.purchasedAt), row.purchasedAt ? Number(row.purchaseAmount || 0).toFixed(2).replace(".", ",") : "", row.purchaseOrder || ""])];
+  }
+
+  function exportAnalysis(context, filters = null) {
+    const csv = analysisExportRows(context, filters).map((row) => row.map((value) => {
+      let cell = String(value ?? "");
+      if (/^[=+@\t\r]/.test(cell)) cell = `'${cell}`;
+      return `"${cell.replace(/"/g, '""')}"`;
+    }).join(";")).join("\n");
+    const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `prospeccoes-${context.startDate}-${context.endDate}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    (context.embedded ? context.state.bridge : bridge).notify?.("Registros do período exportados.");
   }
 
   function resetAnalysisRecordFilters(context) {
@@ -2531,12 +2657,14 @@
       return;
     }
     if (!preserveFilters) {
+      const today = analysisLocalDate(analysisDateKey());
       analysisProfessionalId = "all";
       analysisQueryFilters = createAnalysisQueryFilters();
+      analysisFiltersOpen = null;
       analysisPeriod = "monthly";
-      analysisStartDate = formatDateInput(startOfMonth(new Date()));
-      analysisEndDate = formatDateInput(new Date());
-      calendarDate = new Date();
+      analysisStartDate = formatDateInput(startOfMonth(today));
+      analysisEndDate = formatDateInput(today);
+      calendarDate = today;
     }
     const selectedStore = storeById(analysisStoreId);
     const title = selectedStore?.name || bridge.profile.storeName || "Minha empresa";
@@ -2551,12 +2679,21 @@
 
   function bonusRows(storeIds) {
     const allowed = new Set(storeIds);
-    return bonusPurchases.filter((row) => allowed.has(row.storeId) && row.purchasedAt && isInOptionalRange(row.purchasedAt, bonusStartDate, bonusEndDate) && matchesProfessionalFilter(row, bonusProfessionalId));
+    const window = bonusDateWindow();
+    return bonusPurchases.filter((row) => allowed.has(row.storeId) && row.purchasedAt && isInWindow(row.purchasedAt, window) && matchesProfessionalFilter(row, bonusProfessionalId));
   }
 
   function bonusEventRows(storeIds, dateField) {
     const allowed = new Set(storeIds);
-    return prospects.filter((row) => allowed.has(row.storeId) && isInOptionalRange(row[dateField], bonusStartDate, bonusEndDate) && matchesProfessionalFilter(row, bonusProfessionalId));
+    const window = bonusDateWindow();
+    return prospects.filter((row) => allowed.has(row.storeId) && isInWindow(row[dateField], window) && matchesProfessionalFilter(row, bonusProfessionalId));
+  }
+
+  function bonusDateWindow() {
+    return {
+      start: bonusStartDate ? analysisDayStart(bonusStartDate) : null,
+      end: bonusEndDate ? analysisDayStart(formatDateInput(addDays(analysisLocalDate(bonusEndDate), 1))) : null,
+    };
   }
 
   function bonusInsightKpisMarkup(createdRows, returnedRows, purchaseRows) {
@@ -2577,8 +2714,8 @@
   function bonusProfessionalPerformanceMarkup(createdRows, returnedRows, purchaseRows) {
     const grouped = new Map();
     const ensure = (row) => {
-      const key = row.professionalId || `name:${normalize(row.professionalName || "Sem responsável")}`;
-      if (!grouped.has(key)) grouped.set(key, { name: row.professionalName || "Sem responsável", total: 0, returned: 0, purchased: 0, revenue: 0, bonus: 0 });
+      const key = JSON.stringify([row.storeId, row.professionalId ? ["id", row.professionalId] : ["name", row.professionalName || "Sem responsável"]]);
+      if (!grouped.has(key)) grouped.set(key, { name: row.professionalName || "Sem responsável", storeName: row.storeName || storeById(row.storeId)?.name || "Cliente", total: 0, returned: 0, purchased: 0, revenue: 0, bonus: 0 });
       return grouped.get(key);
     };
     createdRows.forEach((row) => {
@@ -2597,7 +2734,7 @@
     });
     const entries = [...grouped.values()].sort((a, b) => b.bonus - a.bonus || b.purchased - a.purchased || b.revenue - a.revenue);
     if (!entries.length) return emptyMarkup("Nenhum responsável no período", "As atividades e compras aparecerão aqui após os primeiros registros.");
-    return `<div class="prospection-performance-table" role="table"><div class="prospection-performance-head" role="row"><span>Responsável</span><span>Feitas</span><span>Retornaram</span><span>Compraram</span><span>Faturamento</span><span>Bônus</span></div>${entries.map((row, index) => `<div class="prospection-performance-row" role="row"><span><b>${index + 1}</b><strong>${escapeHtml(row.name)}</strong></span><span>${row.total}<small>no período</small></span><span>${row.returned}<small>no período</small></span><span>${row.purchased}<small>no período</small></span><span>${formatCurrency(row.revenue)}</span><span class="is-bonus">${formatCurrency(row.bonus)}</span></div>`).join("")}</div>`;
+    return `<div class="prospection-performance-table" role="table"><div class="prospection-performance-head" role="row"><span>Responsável pela prospecção</span><span>Feitas</span><span>Retornaram</span><span>Compras das prospecções</span><span>Faturamento</span><span>Bônus</span></div>${entries.map((row, index) => `<div class="prospection-performance-row" role="row"><span><b>${index + 1}</b><strong>${escapeHtml(row.name)}${bonusStoreId === BONUS_ALL_STORES ? `<small>${escapeHtml(row.storeName)}</small>` : ""}</strong></span><span>${row.total}<small>no período</small></span><span>${row.returned}<small>no período</small></span><span>${row.purchased}<small>no período</small></span><span>${formatCurrency(row.revenue)}</span><span class="is-bonus">${formatCurrency(row.bonus)}</span></div>`).join("")}</div>`;
   }
 
   function bonusPurchaseListMarkup(rows) {
@@ -2606,7 +2743,10 @@
       const eligible = isBonusEligible(row);
       const minimum = Number(row.bonusMinimum ?? settingsFor(row.storeId).bonusMinimum);
       const awarded = Number(row.bonusAwardedAmount ?? row.bonusAmount ?? settingsFor(row.storeId).bonusAmount);
-      return `<article class="prospection-bonus-record${eligible ? " is-eligible" : ""}"><div><span>${escapeHtml(row.storeName)}</span><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.professionalName || "Sem responsável")} · ${formatDate(row.purchasedAt)}</small></div><div><span>OS</span><strong>${escapeHtml(row.purchaseOrder || "—")}</strong></div><div><span>Faturamento</span><strong>${formatCurrency(row.purchaseAmount)}</strong><small>Mínimo ${formatCurrency(minimum)}</small></div><div><span>Bonificação</span><strong>${eligible ? formatCurrency(awarded) : "Não elegível"}</strong><small>${eligible ? "Compra válida" : "Abaixo do mínimo"}</small></div></article>`;
+      const source = prospects.find((item) => item.id === row.id && item.storeId === row.storeId);
+      const eventDate = (value) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short" }).format(new Date(value));
+      const reason = eligible ? "Compra válida" : row.bonusStatus === "missing_professional" ? "Prospecção sem responsável" : row.purchaseAmount < minimum ? "Abaixo do mínimo" : "Compra não elegível";
+      return `<article class="prospection-bonus-record${eligible ? " is-eligible" : ""}"><div><span>${escapeHtml(row.storeName)}</span><strong>${escapeHtml(row.name)}</strong><small>Responsável pela prospecção: ${escapeHtml(row.professionalName || "Sem responsável")}</small>${source?.createdAt ? `<small>Prospecção criada em ${eventDate(source.createdAt)}</small>` : ""}<small>Compra em ${eventDate(row.purchasedAt)}</small></div><div><span>OS</span><strong>${escapeHtml(row.purchaseOrder || "—")}</strong></div><div><span>Faturamento</span><strong>${formatCurrency(row.purchaseAmount)}</strong><small>Mínimo ${formatCurrency(minimum)}</small></div><div><span>Bonificação</span><strong>${eligible ? formatCurrency(awarded) : "Não elegível"}</strong><small>${reason}</small></div></article>`;
     }).join("")}</div>`;
   }
 
@@ -2646,6 +2786,15 @@
     }
     if (previousStoreId && previousStoreId !== bonusStoreId) bonusProfessionalId = "all";
     const request = ++bonusRequest;
+    const requestBridge = bridge;
+    const profileKey = (value) => JSON.stringify([value?.profile?.id, value?.profile?.role, value?.profile?.storeId || value?.profile?.store_id, value?.profile?.sessionToken || value?.profile?.session_token, value?.initialAgencyId, selectedAgencyId]);
+    const requestProfile = profileKey(requestBridge);
+    const requestScope = { storeId: bonusStoreId, startDate: bonusStartDate, endDate: bonusEndDate, professionalId: bonusProfessionalId };
+    const isCurrentRequest = () => active && request === bonusRequest && bridge === requestBridge
+      && profileKey(bridge) === requestProfile && bonusStoreId === requestScope.storeId
+      && bonusStartDate === requestScope.startDate && bonusEndDate === requestScope.endDate
+      && bonusProfessionalId === requestScope.professionalId
+      && JSON.stringify(bonusScopeStoreIds(bonusStoreId).slice().sort()) === JSON.stringify(storeIds.slice().sort());
     openDialog(dialogShell({
       eyebrow: "Remuneração variável",
       title: "Carregando bonificações",
@@ -2653,17 +2802,31 @@
       body: `<div class="prospection-loading-card" role="status"><span class="prospection-loading-icon"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i></span><div><h2>Conferindo compras e responsáveis</h2><span>Aplicando período e escopo da carteira.</span></div></div>`,
     }));
     try {
-      const raw = await bridge.rpc("lc_list_prospection_bonus_purchases", {
-        p_start_date: bonusStartDate || null,
-        p_end_date: bonusEndDate || null,
-        p_store_id: bonusStoreId === BONUS_ALL_STORES ? null : bonusStoreId,
-      });
-      if (!active || request !== bonusRequest) return;
-      bonusPurchases = (Array.isArray(raw) ? raw : []).map(mapBonusPurchase);
+      const [purchaseRows, prospectRows] = await Promise.all([
+        requestBridge.rpc("lc_list_prospection_bonus_purchases", {
+          p_start_date: requestScope.startDate || null,
+          p_end_date: requestScope.endDate || null,
+          p_store_id: requestScope.storeId === BONUS_ALL_STORES ? null : requestScope.storeId,
+        }),
+        requestBridge.rpc("lc_list_prospections"),
+      ]);
+      if (!isCurrentRequest()) return;
+      if (!Array.isArray(purchaseRows) || !Array.isArray(prospectRows)
+        || purchaseRows.some((row) => !row || !(row.prospection_id || row.id) || !row.store_id || !row.purchased_at)
+        || prospectRows.some((row) => !row || !row.id || !row.store_id || !row.created_at)) {
+        throw new Error("A conferência retornou dados incompletos. Tente carregar novamente.");
+      }
+      const nextPurchases = purchaseRows.map(mapBonusPurchase);
+      const nextProspects = prospectRows.map(mapProspect);
+      if (!isCurrentRequest()) return;
+      bonusPurchases = nextPurchases;
+      prospects = nextProspects;
     } catch (error) {
-      if (request !== bonusRequest) return;
-      closeDialogs();
-      bridge.notify(readableError(error), "error");
+      if (!isCurrentRequest()) return;
+      const message = readableError(error);
+      openDialog(dialogShell({ eyebrow: "Conferência de bonificações", title: "Não foi possível atualizar as bonificações", wide: true,
+        body: `<div class="prospection-error-card" role="alert"><div><strong>A conferência completa não foi carregada.</strong><span>${escapeHtml(message)}</span><button class="prospection-button is-secondary" type="button" data-prospection-action="retry-bonus"><i class="fa-solid fa-rotate" aria-hidden="true"></i>Tentar novamente</button></div></div>` }));
+      requestBridge.notify(message, "error");
       return;
     }
     const rows = bonusRows(storeIds);
@@ -2680,12 +2843,12 @@
         <label>Cliente<select name="storeId">${bonusStoreOptions(bonusStoreId)}</select></label>
         <label>Data inicial<input name="startDate" type="date" value="${escapeHtml(bonusStartDate)}" /></label>
         <label>Data final<input name="endDate" type="date" value="${escapeHtml(bonusEndDate)}" /></label>
-        <label>Responsável<select name="professionalId">${professionalFilterOptions(storeIds, bonusProfessionalId)}</select></label>
+        <label>Responsável pela prospecção<select name="professionalId">${professionalFilterOptions(storeIds, bonusProfessionalId, { professionals, prospects: [...prospects, ...bonusPurchases] })}</select></label>
         <button class="prospection-button" type="submit"><i class="fa-solid fa-filter"></i>Aplicar período</button>
       </form>
       ${bonusInsightKpisMarkup(createdRows, returnedRows, rows)}
-      <article class="prospection-panel"><div class="prospection-panel-heading"><div><p class="eyebrow">Pagamento da equipe</p><h3>Bonificação por responsável</h3><span>Cada evento é contado pela data em que ocorreu, mesmo quando a semana atravessa dois meses.</span></div></div>${bonusProfessionalPerformanceMarkup(createdRows, returnedRows, rows)}</article>
-      <article class="prospection-panel"><div class="prospection-panel-heading"><div><p class="eyebrow">Conferência</p><h3>Clientes, faturamento e OS</h3><span>Rastreabilidade completa de cada compra do período.</span></div></div>${bonusPurchaseListMarkup(rows)}</article>`,
+      <article class="prospection-panel"><div class="prospection-panel-heading"><div><p class="eyebrow">Pagamento da equipe</p><h3>Bonificação por responsável pela prospecção</h3><span>Feitas usam a data de criação; retornos e compras usam a data em que ocorreram, em São Paulo. Uma compra pode vir de uma prospecção antiga.</span></div></div>${bonusProfessionalPerformanceMarkup(createdRows, returnedRows, rows)}</article>
+      <article class="prospection-panel"><div class="prospection-panel-heading"><div><p class="eyebrow">Conferência</p><h3>Compras das prospecções, faturamento e OS</h3><span>Compras atribuídas à prospecção; o atendente da venda pode ser outro profissional.</span></div></div>${bonusPurchaseListMarkup(rows)}</article>`,
     }));
   }
 
@@ -3584,10 +3747,10 @@
   function setAnalysisPeriod(period) {
     if (!["daily", "weekly", "monthly", "yearly"].includes(period)) return;
     analysisPeriod = period;
-    const window = analysisPeriodWindow(period);
-    analysisStartDate = formatDateInput(window.start);
-    analysisEndDate = formatDateInput(addDays(window.end, -1));
-    calendarDate = window.start;
+    const range = analysisPresetRange(period, analysisEndDate || analysisDateKey());
+    analysisStartDate = range.startDate;
+    analysisEndDate = range.endDate;
+    calendarDate = analysisLocalDate(range.startDate);
     openAnalysis(analysisStoreId || selectedStoreId, { preserveFilters: true });
   }
 
@@ -3768,6 +3931,10 @@
     if (!form) return;
     event.preventDefault();
     showProspectProfessionalError(form, "Selecione o profissional responsável pela prospecção.");
+  }, true);
+
+  root.addEventListener("toggle", (event) => {
+    if (event.target.matches("[data-prospection-analysis-filter-panel]")) analysisFiltersOpen = event.target.open;
   }, true);
 
   root.addEventListener("input", (event) => {
@@ -3979,6 +4146,7 @@
     else if (action === "open-analysis") openAnalysis();
     else if (action === "open-store-bonus") openBonus(button.dataset.storeId);
     else if (action === "open-bonus") openBonus();
+    else if (action === "retry-bonus") openBonus(bonusStoreId);
     else if (action === "open-configuration") openConfiguration(button.dataset.storeId || "");
     else if (action === "open-import") requestConfigurationTransition(() => openImportDialog(button.dataset.storeId || ""));
     else if (action === "return-configuration") openConfiguration(button.dataset.storeId || "");
@@ -4011,6 +4179,8 @@
     else if (action === "show-professional-records") {
       openAnalysisRecordsDialog(currentAnalysisContext(), button.dataset.professionalId || "all");
     }
+    else if (action === "export-analysis") exportAnalysis(currentAnalysisContext());
+    else if (action === "export-analysis-records") exportAnalysis(currentAnalysisContext(), analysisRecordFilters);
     else if (action === "hide-professional-records") {
       closeAnalysisRecordsDialog(currentAnalysisContext());
     }
@@ -4034,8 +4204,7 @@
     else if (action === "delete-professional") deleteProfessional(button.dataset.storeId, button.dataset.professionalId);
     else if (action === "undo-delete-professional") undoDeleteProfessional(button.dataset.storeId, button.dataset.professionalId);
     else if (action === "calendar-prev" || action === "calendar-next") {
-      calendarDate = addMonths(calendarDate, action === "calendar-prev" ? -1 : 1);
-      openAnalysis(analysisStoreId || selectedStoreId, { preserveFilters: true });
+      moveAnalysisCalendar(currentAnalysisContext(), action === "calendar-prev" ? -1 : 1);
     }
   });
 
