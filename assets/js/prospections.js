@@ -71,6 +71,7 @@
   let analysisEndDate = "";
   let analysisPeriod = "monthly";
   let analysisProfessionalId = "all";
+  let analysisQueryFilters = createAnalysisQueryFilters();
   let analysisRecordFilters = null;
   let analysisRecordReturnFocus = null;
   let bonusStoreId = "";
@@ -730,14 +731,13 @@
     const data = new FormData(form);
     const startDate = String(data.get("startDate") || "");
     const endDate = String(data.get("endDate") || "");
-    if (startDate && endDate && startDate > endDate) {
-      state.bridge.notify?.("A data inicial não pode ser posterior à data final.", "error");
-      return;
-    }
+    if (!validateAnalysisDateRange(startDate, endDate, state.bridge)) return;
     state.startDate = startDate;
     state.endDate = endDate;
     state.professionalId = String(data.get("professionalId") || "all");
+    state.queryFilters = readAnalysisQueryFilters(data);
     state.period = "custom";
+    state.calendarDate = new Date(`${startDate}T12:00:00`);
     state.recordFilters = null;
     renderEmbeddedProspectionContent(state);
   }
@@ -749,6 +749,7 @@
     const window = analysisPeriodWindow(period, context);
     state.startDate = formatDateInput(window.start);
     state.endDate = formatDateInput(addDays(window.end, -1));
+    state.calendarDate = window.start;
     state.recordFilters = null;
     renderEmbeddedProspectionContent(state);
   }
@@ -772,6 +773,7 @@
       startDate: formatDateInput(startOfMonth(today)),
       endDate: formatDateInput(today),
       professionalId: "all",
+      queryFilters: createAnalysisQueryFilters(),
       calendarDate: today,
       recordFilters: null,
       recordReturnFocus: null,
@@ -797,6 +799,8 @@
       const button = event.target.closest("[data-embedded-prospection-action]");
       const action = button?.dataset.embeddedProspectionAction || "";
       if (action === "set-analysis-period") setEmbeddedAnalysisPeriod(state, button.dataset.analysisPeriod || "monthly");
+      else if (action === "select-analysis-professional") selectAnalysisProfessional(embeddedAnalysisContext(state), button.dataset.professionalId || "all");
+      else if (action === "clear-analysis-filters") clearAnalysisFilters(embeddedAnalysisContext(state));
       else if (action === "calendar-prev" || action === "calendar-next") {
         state.calendarDate = addMonths(state.calendarDate, action === "calendar-prev" ? -1 : 1);
         renderEmbeddedProspectionContent(state);
@@ -805,6 +809,7 @@
         state.startDate = formatDateInput(range.start);
         state.endDate = formatDateInput(range.end);
         state.period = "custom";
+        state.calendarDate = range.start;
         state.recordFilters = null;
         renderEmbeddedProspectionContent(state);
       } else if (action === "show-professional-records") {
@@ -940,6 +945,7 @@
     analysisEndDate = "";
     analysisPeriod = "monthly";
     analysisProfessionalId = "all";
+    analysisQueryFilters = createAnalysisQueryFilters();
     bonusStoreId = "";
     bonusStartDate = "";
     bonusEndDate = "";
@@ -1343,10 +1349,13 @@
   }
 
   function prospectFormMarkup(storeId) {
-    const editing = prospects.find((row) => row.id === editingId) || null;
+    const editing = prospects.find((row) => row.id === editingId && row.storeId === storeId) || null;
     const draft = editing || prospectPrefill || null;
     const isAttendancePrefill = Boolean(!editing && prospectPrefill);
     const storeProfessionals = professionalsFor(storeId);
+    const originalProfessional = prospectProfessionalChoice(storeId, editing?.professionalId || "", editing);
+    const historicalProfessional = originalProfessional && !originalProfessional.active ? originalProfessional : null;
+    const availableProfessionals = historicalProfessional ? [...storeProfessionals, historicalProfessional] : storeProfessionals;
     return `<aside class="panel form-panel" aria-labelledby="form-title">
       <div class="panel-header">
         <div><p class="eyebrow">${editing ? "Atualização" : isAttendancePrefill ? "Atendimento selecionado" : "Novo contato"}</p><h2 id="form-title">${editing ? "Editar prospecção" : isAttendancePrefill ? "Revisar e prospectar" : "Registrar prospecção"}</h2></div>
@@ -1358,9 +1367,11 @@
         <label>Telefone<input name="phone" type="tel" inputmode="tel" value="${escapeHtml(draft?.phone || "")}" placeholder="(19)000000000" /></label>
         <label>CPF<input name="cpf" type="text" inputmode="numeric" value="${escapeHtml(draft?.cpf || "")}" placeholder="123.456.789-00" /></label>
         <label>Anotações<textarea name="notes" rows="5" maxlength="2000" placeholder="Interessada em óculos de grau, voltar com receita.">${escapeHtml(draft?.notes || "")}</textarea></label>
-        <section class="professional-picker" aria-labelledby="professional-picker-title">
-          <div class="professional-picker-header"><span id="professional-picker-title">Profissional</span></div>
-          <div class="professional-options">${storeProfessionals.length ? storeProfessionals.map((professional) => `<label class="professional-option"><input type="radio" name="professionalId" value="${professional.id}"${draft?.professionalId === professional.id ? " checked" : ""} /><span>${escapeHtml(professional.name)}</span></label>`).join("") : `<span class="professional-empty">Nenhum profissional cadastrado pela agência.</span>`}</div>
+        <section class="professional-picker" data-prospection-professional-picker role="radiogroup" aria-required="true" aria-labelledby="professional-picker-title" aria-describedby="prospectionProfessionalHelp prospectionProfessionalMessage" tabindex="-1">
+          <div class="professional-picker-header"><span id="professional-picker-title">Profissional responsável</span><small>Obrigatório</small></div>
+          <div class="professional-options">${availableProfessionals.length ? availableProfessionals.map((professional) => `<label class="professional-option"><input type="radio" name="professionalId" value="${escapeHtml(professional.id)}"${draft?.professionalId === professional.id ? " checked" : ""} required aria-describedby="prospectionProfessionalHelp prospectionProfessionalMessage" /><span>${escapeHtml(professional.name)}${professional.active ? "" : " (arquivado)"}</span></label>`).join("") : `<span class="professional-empty">Nenhum profissional ativo cadastrado nesta loja.</span>`}</div>
+          <p class="prospection-professional-help" id="prospectionProfessionalHelp">${historicalProfessional ? "Você pode manter o responsável histórico arquivado ou selecionar um profissional ativo desta loja." : availableProfessionals.length ? "Selecione quem realizou esta prospecção." : "Cadastre ou ative um profissional nas configurações da loja para registrar prospecções."}</p>
+          <p class="prospection-professional-error" id="prospectionProfessionalMessage" role="alert" aria-live="polite"></p>
         </section>
         ${tagCategoryPickerMarkup(storeId, draft)}
         <fieldset class="status-picker">
@@ -1853,7 +1864,7 @@
     const offset = (firstDay.getDay() + 6) % 7;
     const days = new Date(year, month + 1, 0).getDate();
     const goal = analysisSettingsFor(storeId, context).dailyGoal;
-    const storeRows = analysisProspectSource(context).filter((row) => row.storeId === storeId);
+    const storeRows = analysisProspectSource(context).filter((row) => row.storeId === storeId && analysisProfessionalMatches(row, context?.professionalId, context) && analysisQueryMatches(row, context));
     const weekdays = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
     const cells = weekdays.map((weekday) => `<div class="weekday-cell">${weekday}</div>`);
     cells.push(...Array.from({ length: offset }, () => `<div class="calendar-empty"></div>`));
@@ -1875,7 +1886,7 @@
     }
     const monthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(firstDay);
     const titleId = context?.embedded ? "embedded-prospection-calendar-title" : "prospection-calendar-title";
-    return `<section class="calendar-panel" aria-labelledby="${titleId}"><div class="calendar-header"><div><h3 id="${titleId}">Calendário de meta</h3><p>Produção diária, retornos e compras.</p></div><div class="calendar-controls"><button class="prospection-button is-quiet" type="button" ${analysisActionAttributes(context, "calendar-prev")} aria-label="Mês anterior"><i class="fa-solid fa-chevron-left"></i></button><strong>${escapeHtml(monthLabel)}</strong><button class="prospection-button is-quiet" type="button" ${analysisActionAttributes(context, "calendar-next")} aria-label="Próximo mês"><i class="fa-solid fa-chevron-right"></i></button></div></div><div class="calendar-grid" role="grid" aria-label="Metas diárias de ${escapeHtml(monthLabel)}">${cells.join("")}</div></section>`;
+    return `<section class="calendar-panel" aria-labelledby="${titleId}"><div class="calendar-header"><div><h3 id="${titleId}">Calendário de meta</h3><p>Mês exibido · mesmos responsáveis e parâmetros da análise.</p></div><div class="calendar-controls"><button class="prospection-button is-quiet" type="button" ${analysisActionAttributes(context, "calendar-prev")} aria-label="Mês anterior"><i class="fa-solid fa-chevron-left"></i></button><strong>${escapeHtml(monthLabel)}</strong><button class="prospection-button is-quiet" type="button" ${analysisActionAttributes(context, "calendar-next")} aria-label="Próximo mês"><i class="fa-solid fa-chevron-right"></i></button></div></div><div class="calendar-grid" role="grid" aria-label="Metas diárias de ${escapeHtml(monthLabel)}">${cells.join("")}</div></section>`;
   }
 
   function insightScopeStoreId(requestedStoreId = "") {
@@ -1902,7 +1913,7 @@
 
   function matchesProfessionalFilter(row, selectedValue) {
     if (!selectedValue || selectedValue === "all") return true;
-    if (selectedValue.startsWith("name:")) return `name:${normalize(row.professionalName)}` === selectedValue;
+    if (selectedValue.startsWith("name:")) return `name:${normalize(row.professionalName || "Sem responsável")}` === selectedValue;
     return row.professionalId === selectedValue;
   }
 
@@ -2046,6 +2057,82 @@
     return matchesProfessionalFilter(row, selectedValue ?? context?.professionalId ?? analysisProfessionalId);
   }
 
+  function createAnalysisQueryFilters() {
+    return { search: "", tag: "all", probability: "all", returned: "all", purchased: "all" };
+  }
+
+  function readAnalysisQueryFilters(data) {
+    const filters = createAnalysisQueryFilters();
+    Object.keys(filters).forEach((key) => { filters[key] = String(data.get(key) || filters[key]).trim(); });
+    if (!Object.hasOwn(PROBABILITIES, filters.probability)) filters.probability = "all";
+    ["returned", "purchased"].forEach((key) => { if (!["all", "yes", "no"].includes(filters[key])) filters[key] = "all"; });
+    return filters;
+  }
+
+  function validateAnalysisDateRange(startDate, endDate, integration) {
+    const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value)
+      && !Number.isNaN(new Date(`${value}T12:00:00`).getTime())
+      && formatDateInput(new Date(`${value}T12:00:00`)) === value;
+    const message = !validDate(startDate) || !validDate(endDate)
+      ? "Informe datas inicial e final válidas para a análise."
+      : startDate > endDate ? "A data inicial não pode ser posterior à data final." : "";
+    if (message) integration?.notify?.(message, "error");
+    return !message;
+  }
+
+  function matchesAnalysisQueryFilters(row, filters = createAnalysisQueryFilters()) {
+    if (filters.tag !== "all" && !(row.tagValues || []).some((tag) => normalize(tag) === filters.tag)) return false;
+    if (filters.probability !== "all" && row.probability !== filters.probability) return false;
+    if (filters.returned !== "all" && Boolean(row.returnedAt) !== (filters.returned === "yes")) return false;
+    if (filters.purchased !== "all" && Boolean(row.purchasedAt) !== (filters.purchased === "yes")) return false;
+    const query = normalize(filters.search);
+    return !query || normalize([row.name, row.phone, row.cpf, row.notes, row.professionalName, row.purchaseOrder, ...(row.tagValues || [])].join(" ")).includes(query);
+  }
+
+  function analysisQueryMatches(row, context = null) {
+    return matchesAnalysisQueryFilters(row, context?.queryFilters || analysisQueryFilters);
+  }
+
+  function analysisProfessionalLabel(context) {
+    if (!context.professionalId || context.professionalId === "all") return "Todos os responsáveis";
+    const professional = analysisProfessionalSource(context).find((item) => item.storeId === context.storeId && item.id === context.professionalId);
+    const record = analysisProspectSource(context).find((item) => item.storeId === context.storeId && matchesProfessionalFilter(item, context.professionalId));
+    return professional?.name || record?.professionalName || "Sem responsável";
+  }
+
+  function selectAnalysisProfessional(context, professionalId) {
+    if (context.embedded) {
+      context.state.professionalId = professionalId;
+      context.state.recordFilters = null;
+      renderEmbeddedProspectionContent(context.state);
+    } else {
+      analysisProfessionalId = professionalId;
+      analysisRecordFilters = null;
+      openAnalysis(context.storeId, { preserveFilters: true });
+    }
+    const owner = context.embedded ? context.state.root : root;
+    owner.querySelector("[data-analysis-scope-focus]")?.focus({ preventScroll: true });
+  }
+
+  function clearAnalysisFilters(context) {
+    const today = new Date();
+    if (context.embedded) {
+      Object.assign(context.state, { period: "monthly", professionalId: "all", queryFilters: createAnalysisQueryFilters(), startDate: formatDateInput(startOfMonth(today)), endDate: formatDateInput(today), calendarDate: today, recordFilters: null });
+      renderEmbeddedProspectionContent(context.state);
+    } else {
+      analysisPeriod = "monthly";
+      analysisProfessionalId = "all";
+      analysisQueryFilters = createAnalysisQueryFilters();
+      analysisStartDate = formatDateInput(startOfMonth(today));
+      analysisEndDate = formatDateInput(today);
+      calendarDate = today;
+      analysisRecordFilters = null;
+      openAnalysis(context.storeId, { preserveFilters: true });
+    }
+    const owner = context.embedded ? context.state.root : root;
+    owner.querySelector("[data-analysis-scope-focus]")?.focus({ preventScroll: true });
+  }
+
   function analysisPeriodWindow(period = analysisPeriod, context = null) {
     const activePeriod = period || context?.period || analysisPeriod;
     if (activePeriod === "custom") {
@@ -2059,13 +2146,13 @@
 
   function analysisRowsForPeriod(storeId, period = analysisPeriod, applyProfessional = true, context = null) {
     const window = analysisPeriodWindow(period, context);
-    return analysisProspectSource(context).filter((row) => row.storeId === storeId && isInWindow(row.createdAt, window) && (!applyProfessional || analysisProfessionalMatches(row, context?.professionalId, context)));
+    return analysisProspectSource(context).filter((row) => row.storeId === storeId && isInWindow(row.createdAt, window) && analysisQueryMatches(row, context) && (!applyProfessional || analysisProfessionalMatches(row, context?.professionalId, context)));
   }
 
   function analysisOverviewMarkup(storeId, context = null) {
     const definitions = [["daily", "Hoje"], ["weekly", "Semana"], ["monthly", "Mês"], ["yearly", "Ano"]];
-    return `<section class="admin-store-metrics" aria-label="Resumo da loja">${definitions.map(([period, label]) => {
-      const rows = analysisRowsForPeriod(storeId, period, false, context);
+    return `<section class="admin-store-metrics" aria-label="Resumo por período dos responsáveis selecionados">${definitions.map(([period, label]) => {
+      const rows = analysisRowsForPeriod(storeId, period, true, context);
       const returned = rows.filter((row) => Boolean(row.returnedAt)).length;
       const purchased = rows.filter((row) => Boolean(row.purchasedAt)).length;
       return `<div><strong>${rows.length}</strong><span>${label}</span><em>${returned} retornaram</em><em class="admin-purchase-count">${purchased} compraram</em></div>`;
@@ -2099,10 +2186,12 @@
       if (row.purchasedAt) item.purchased += 1;
       (row.tagValues?.length ? row.tagValues : ["Sem campanha"]).forEach((tag) => item.tags.set(tag, (item.tags.get(tag) || 0) + 1));
     });
-    const items = [...grouped.values()].filter((item) => item.active || item.total).sort((a, b) => b.total - a.total || b.returned - a.returned || a.name.localeCompare(b.name, "pt-BR"));
+    const selectedProfessionalId = context?.professionalId || analysisProfessionalId;
+    const items = [...grouped.values()].filter((item) => (item.active || item.total) && matchesProfessionalFilter({ professionalId: item.id, professionalName: item.name }, selectedProfessionalId)).sort((a, b) => b.total - a.total || b.returned - a.returned || a.name.localeCompare(b.name, "pt-BR"));
     return `<section class="admin-professional-performance"><div class="admin-professional-performance-header"><h4>Profissionais</h4><span>Produção e conversão</span></div><div class="admin-professional-list">${items.length ? items.map((item) => {
       const tagPreview = [...item.tags.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([tag, count]) => `${escapeHtml(tag)} ${count}`).join(" / ") || "Sem campanha no período";
-      return `<div class="admin-professional-row"><div class="admin-professional-name"><strong>${escapeHtml(item.name)}</strong><small>${tagPreview}</small></div><div class="admin-professional-metrics"><span><b>${item.total}</b><small>feitas</small></span><span><b>${item.returned}</b><small>vieram</small></span><span><b>${item.purchased}</b><small>compraram</small></span></div><div class="admin-professional-actions"><div class="admin-professional-rates"><span>${percentage(item.returned, item.total)}% retorno</span><span>${percentage(item.purchased, item.total)}% compra</span></div><button class="admin-professional-list-button" type="button" ${analysisActionAttributes(context, "show-professional-records")} data-professional-id="${escapeHtml(item.id)}">Listar</button></div></div>`;
+      const selected = selectedProfessionalId === item.id;
+      return `<div class="admin-professional-row${selected ? " is-selected" : ""}"><div class="admin-professional-name"><button class="admin-professional-select-button" type="button" ${analysisActionAttributes(context, "select-analysis-professional")} data-professional-id="${escapeHtml(item.id)}" aria-pressed="${selected}" aria-label="Analisar somente ${escapeHtml(item.name)}"><strong>${escapeHtml(item.name)}</strong><i class="fa-solid ${selected ? "fa-circle-check" : "fa-arrow-up-right-from-square"}" aria-hidden="true"></i></button><small>${tagPreview}</small></div><div class="admin-professional-metrics"><span><b>${item.total}</b><small>feitas</small></span><span><b>${item.returned}</b><small>vieram</small></span><span><b>${item.purchased}</b><small>compraram</small></span></div><div class="admin-professional-actions"><div class="admin-professional-rates"><span>${percentage(item.returned, item.total)}% retorno</span><span>${percentage(item.purchased, item.total)}% compra</span></div><button class="admin-professional-list-button" type="button" ${analysisActionAttributes(context, "show-professional-records")} data-professional-id="${escapeHtml(item.id)}" aria-label="Listar prospecções de ${escapeHtml(item.name)}">Listar</button></div></div>`;
     }).join("") : `<p class="admin-professional-empty">Nenhum profissional cadastrado nesta loja.</p>`}</div></section>`;
   }
 
@@ -2124,6 +2213,8 @@
   function analysisTrendBuckets(period = analysisPeriod, context = null) {
     const now = new Date();
     let starts = [];
+    let customMonthly = false;
+    let customWindow = null;
     if (period === "daily") {
       const start = startOfDay(now);
       starts = Array.from({ length: 24 }, (_, index) => new Date(start.getTime() + index * 3600000));
@@ -2135,27 +2226,38 @@
       starts = Array.from({ length: 12 }, (_, index) => addMonths(start, index));
     } else if (period === "custom") {
       const window = analysisPeriodWindow("custom", context);
-      const total = Math.max(1, Math.min(62, Math.ceil((window.end - window.start) / 86400000)));
-      starts = Array.from({ length: total }, (_, index) => addDays(window.start, index));
+      customWindow = window;
+      const total = Math.max(1, Math.ceil((window.end - window.start) / 86400000));
+      customMonthly = total > 62;
+      if (customMonthly) {
+        const firstMonth = startOfMonth(window.start);
+        const lastDay = addDays(window.end, -1);
+        const months = (lastDay.getFullYear() - firstMonth.getFullYear()) * 12 + lastDay.getMonth() - firstMonth.getMonth() + 1;
+        starts = Array.from({ length: months }, (_, index) => addMonths(firstMonth, index));
+      } else starts = Array.from({ length: total }, (_, index) => addDays(window.start, index));
     } else {
       const start = startOfMonth(now);
       const total = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
       starts = Array.from({ length: total }, (_, index) => addDays(start, index));
     }
     return starts.map((start, index) => {
-      const end = period === "daily" ? new Date(start.getTime() + 3600000) : period === "yearly" ? addMonths(start, 1) : addDays(start, 1);
-      const label = period === "daily" ? `${String(index).padStart(2, "0")}h` : period === "yearly" ? new Intl.DateTimeFormat("pt-BR", { month: "short" }).format(start).replace(".", "") : String(start.getDate());
+      let end = period === "daily" ? new Date(start.getTime() + 3600000) : period === "yearly" || customMonthly ? addMonths(start, 1) : addDays(start, 1);
+      const label = period === "daily" ? `${String(index).padStart(2, "0")}h` : customMonthly ? new Intl.DateTimeFormat("pt-BR", { month: "short", year: "2-digit" }).format(start).replace(".", "") : period === "yearly" ? new Intl.DateTimeFormat("pt-BR", { month: "short" }).format(start).replace(".", "") : period === "custom" ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" }).format(start) : String(start.getDate());
+      if (customWindow) {
+        start = new Date(Math.max(start.getTime(), customWindow.start.getTime()));
+        end = new Date(Math.min(end.getTime(), customWindow.end.getTime()));
+      }
       return { start, end, label, weekend: start.getDay() === 0 || start.getDay() === 6 };
     });
   }
 
   function analysisTrendMarkup(storeId, context = null) {
     const activePeriod = context?.period || analysisPeriod;
-    const storeRows = analysisProspectSource(context).filter((row) => row.storeId === storeId && analysisProfessionalMatches(row, context?.professionalId, context));
+    const storeRows = analysisRowsForContext(context || currentAnalysisContext());
     const buckets = analysisTrendBuckets(activePeriod, context);
     const series = [
       { key: "createdAt", label: "Prospecções", color: "#2f80ed" },
-      { key: "returnedAt", label: "Viram a loja", color: "#2fc49a" },
+      { key: "returnedAt", label: "Vieram à loja", color: "#2fc49a" },
       { key: "purchasedAt", label: "Compraram", color: "#d48616" },
     ].map((item) => ({ ...item, values: buckets.map((bucket) => storeRows.filter((row) => isInWindow(row[item.key], bucket)).length) }));
     const goal = ["weekly", "monthly"].includes(activePeriod) ? analysisSettingsFor(storeId, context).dailyGoal : 0;
@@ -2190,7 +2292,7 @@
     const startDate = context?.startDate ?? analysisStartDate;
     const endDate = context?.endDate ?? analysisEndDate;
     const professionalId = context?.professionalId ?? analysisProfessionalId;
-    return analysisProspectSource(context).filter((row) => allowed.has(row.storeId) && isInOptionalRange(row.createdAt, startDate, endDate) && matchesProfessionalFilter(row, professionalId));
+    return analysisProspectSource(context).filter((row) => allowed.has(row.storeId) && isInOptionalRange(row.createdAt, startDate, endDate) && matchesProfessionalFilter(row, professionalId) && analysisQueryMatches(row, context));
   }
 
   function currentAnalysisContext() {
@@ -2207,6 +2309,7 @@
       startDate: analysisStartDate,
       endDate: analysisEndDate,
       professionalId: analysisProfessionalId,
+      queryFilters: analysisQueryFilters,
       calendarDate,
     };
   }
@@ -2225,6 +2328,7 @@
       startDate: state.startDate,
       endDate: state.endDate,
       professionalId: state.professionalId,
+      queryFilters: state.queryFilters,
       calendarDate: state.calendarDate,
     };
   }
@@ -2253,16 +2357,25 @@
     });
     const formIdentity = context.embedded ? "data-embedded-prospection-analysis-filters" : 'id="prospectionAnalysisFilters"';
     const storeIds = [context.storeId];
-    return `<article class="prospection-panel prospection-custom-query"><div class="prospection-panel-heading"><div><p class="eyebrow">Refinar</p><h3>Filtros da análise</h3></div></div>
+    const filters = context.queryFilters || createAnalysisQueryFilters();
+    const activeCount = Object.entries(filters).filter(([key, value]) => key === "search" ? Boolean(value) : value !== "all").length;
+    const probabilityOptions = `<option value="all"${filters.probability === "all" ? " selected" : ""}>Todos os status</option>${Object.entries(PROBABILITIES).map(([value, item]) => `<option value="${value}"${filters.probability === value ? " selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}`;
+    return `<details class="prospection-panel prospection-custom-query prospection-analysis-filter-panel"><summary class="prospection-analysis-filter-summary"><span><i class="fa-solid fa-sliders" aria-hidden="true"></i><strong>Filtros de Prospecções</strong><small>${activeCount ? `${activeCount} parâmetro${activeCount === 1 ? " ativo" : "s ativos"}` : "Período, responsável e resultados"}</small></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary><div class="prospection-analysis-filter-content">
       ${dateShortcutsMarkup("analysis", context.startDate, context.endDate, context)}
-      <form ${formIdentity} class="prospection-insight-filters${context.embedded ? " is-embedded" : ""}">
+      <form ${formIdentity} class="prospection-insight-filters prospection-analysis-query-fields${context.embedded ? " is-embedded" : ""}">
         ${storeField}
         ${analysisControlMarkup({ label: "Data inicial", icon: "fa-calendar-day", control: `<input name="startDate" type="date" value="${escapeHtml(context.startDate)}" required />` })}
         ${analysisControlMarkup({ label: "Data final", icon: "fa-calendar-check", control: `<input name="endDate" type="date" value="${escapeHtml(context.endDate)}" required />` })}
         ${analysisControlMarkup({ label: "Responsável", icon: "fa-user-tie", control: `<select name="professionalId">${professionalFilterOptions(storeIds, context.professionalId, context)}</select>` })}
-        <button class="prospection-button" type="submit"><i class="fa-solid fa-filter" aria-hidden="true"></i>Aplicar</button>
+        ${analysisControlMarkup({ label: "Buscar registros", icon: "fa-magnifying-glass", control: `<input name="search" type="search" value="${escapeHtml(filters.search)}" placeholder="Nome, telefone, CPF, OS ou anotação" autocomplete="off" />` })}
+        ${analysisControlMarkup({ label: "Etiqueta / campanha", icon: "fa-tags", control: `<select name="tag">${analysisRecordTagOptions(context, filters.tag)}</select>` })}
+        ${analysisControlMarkup({ label: "Status", icon: "fa-signal", control: `<select name="probability">${probabilityOptions}</select>` })}
+        ${analysisControlMarkup({ label: "Retorno à loja", icon: "fa-store", control: `<select name="returned"><option value="all"${filters.returned === "all" ? " selected" : ""}>Todos</option><option value="yes"${filters.returned === "yes" ? " selected" : ""}>Retornou</option><option value="no"${filters.returned === "no" ? " selected" : ""}>Não retornou</option></select>` })}
+        ${analysisControlMarkup({ label: "Compra", icon: "fa-bag-shopping", control: `<select name="purchased"><option value="all"${filters.purchased === "all" ? " selected" : ""}>Todas</option><option value="yes"${filters.purchased === "yes" ? " selected" : ""}>Comprou</option><option value="no"${filters.purchased === "no" ? " selected" : ""}>Não comprou</option></select>` })}
+        <div class="prospection-analysis-filter-actions"><button class="prospection-button is-secondary" type="button" ${analysisActionAttributes(context, "clear-analysis-filters")}><i class="fa-solid fa-eraser" aria-hidden="true"></i>Limpar filtros</button><button class="prospection-button" type="submit"><i class="fa-solid fa-filter" aria-hidden="true"></i>Aplicar análise</button></div>
       </form>
-    </article>`;
+      <p class="prospection-analysis-filter-help">Datas consideram a criação da prospecção. Retornos e compras pertencem aos registros desse período.</p>
+    </div></details>`;
   }
 
   function analysisExperienceMarkup(context) {
@@ -2271,12 +2384,13 @@
     const store = context.store || { id: context.storeId, name: "Cliente" };
     return `<div class="prospection-prospec-analysis${context.embedded ? " is-embedded" : ""}" style="--store-accent:${escapeHtml(config.accentColor)}">
       ${insightIdentityMarkup(store, `${analysisRangeLabel(context)} · ${rows.length} registros · meta ${config.dailyGoal}/dia`, context)}
-      ${analysisOverviewMarkup(context.storeId, context)}
+      <section class="prospection-analysis-scope" aria-label="Escopo da análise"><div><span>Prospecções · ${escapeHtml(analysisRangeLabel(context))}</span><strong tabindex="-1" data-analysis-scope-focus>${escapeHtml(analysisProfessionalLabel(context))}</strong><small>${rows.length} registro${rows.length === 1 ? "" : "s"} no período selecionado</small></div><div class="prospection-analysis-scope-actions">${context.professionalId !== "all" ? `<button class="prospection-button is-secondary" type="button" ${analysisActionAttributes(context, "select-analysis-professional")} data-professional-id="all"><i class="fa-solid fa-users" aria-hidden="true"></i>Todos os responsáveis</button>` : ""}<button class="prospection-button is-quiet" type="button" ${analysisActionAttributes(context, "show-professional-records")} data-professional-id="${escapeHtml(context.professionalId)}"><i class="fa-solid fa-list" aria-hidden="true"></i>Ver registros</button></div></section>
       ${analysisPeriodControlsMarkup(context)}
+      ${analysisCustomQueryMarkup(context)}
       ${analysisComparisonMarkup(context.storeId, rows, context)}
       <div class="admin-analysis-grid"><div class="admin-professional-performance-slot">${analysisProfessionalPanelMarkup(context.storeId, rows, context)}</div><div class="admin-campaign-performance-slot">${analysisCampaignPanelMarkup(context.storeId, rows, context)}</div><div class="admin-store-chart">${analysisTrendMarkup(context.storeId, context)}</div></div>
+      <details class="prospection-analysis-period-overview"><summary>Comparar hoje, semana, mês e ano</summary>${analysisOverviewMarkup(context.storeId, context)}</details>
       ${calendarMarkup(context.storeId, context)}
-      ${analysisCustomQueryMarkup(context)}
     </div>`;
   }
 
@@ -2313,17 +2427,11 @@
   }
 
   function filteredAnalysisRecords(context, filters) {
-    const query = normalize(filters.search);
     const window = analysisRecordPeriodWindow(context, filters.period);
     return analysisProspectSource(context).filter((row) => {
       if (row.storeId !== context.storeId || !isInWindow(row.createdAt, window)) return false;
       if (!matchesProfessionalFilter(row, filters.professionalId)) return false;
-      if (filters.tag !== "all" && !(row.tagValues || []).some((tag) => normalize(tag) === filters.tag)) return false;
-      if (filters.probability !== "all" && row.probability !== filters.probability) return false;
-      if (filters.returned !== "all" && Boolean(row.returnedAt) !== (filters.returned === "yes")) return false;
-      if (filters.purchased !== "all" && Boolean(row.purchasedAt) !== (filters.purchased === "yes")) return false;
-      if (!query) return true;
-      return normalize([row.name, row.phone, row.cpf, row.notes, row.professionalName, row.purchaseOrder, ...(row.tagValues || [])].join(" ")).includes(query);
+      return matchesAnalysisQueryFilters(row, filters);
     }).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
   }
 
@@ -2369,7 +2477,7 @@
 
   function openAnalysisRecordsDialog(context, professionalId = "all") {
     const owner = context.embedded ? context.state.root : root;
-    const filters = createAnalysisRecordFilters(professionalId);
+    const filters = { ...createAnalysisRecordFilters(professionalId), ...(context.queryFilters || {}) };
     setAnalysisRecordReturnFocus(context, document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setAnalysisRecordFilters(context, filters);
     owner.querySelector("[data-prospection-analysis-records-dialog]")?.remove();
@@ -2415,17 +2523,19 @@
     requestAnimationFrame(() => owner.querySelector('[data-analysis-record-filter][name="search"]')?.focus());
   }
 
-  function openAnalysis(requestedStoreId) {
+  function openAnalysis(requestedStoreId, { preserveFilters = false } = {}) {
     initializeInsightDates();
-    const previousStoreId = analysisStoreId;
     analysisStoreId = insightScopeStoreId(bridge.profile.role === "store" ? bridge.profile.storeId : requestedStoreId || selectedStoreId || analysisStoreId);
     if (!analysisStoreId) {
       bridge.notify("Libere Prospecções para um cliente antes de abrir a análise.", "error");
       return;
     }
-    if (previousStoreId && previousStoreId !== analysisStoreId) {
+    if (!preserveFilters) {
       analysisProfessionalId = "all";
+      analysisQueryFilters = createAnalysisQueryFilters();
       analysisPeriod = "monthly";
+      analysisStartDate = formatDateInput(startOfMonth(new Date()));
+      analysisEndDate = formatDateInput(new Date());
       calendarDate = new Date();
     }
     const selectedStore = storeById(analysisStoreId);
@@ -3204,15 +3314,60 @@
     }
   }
 
+  function showProspectProfessionalError(form, message) {
+    const picker = form.querySelector("[data-prospection-professional-picker]");
+    const feedback = form.querySelector("#prospectionProfessionalMessage") || form.querySelector("#prospectionFormMessage");
+    if (feedback) feedback.textContent = message;
+    picker?.setAttribute("aria-invalid", "true");
+    const control = form.querySelector('input[name="professionalId"]:not(:disabled)') || picker;
+    control?.focus();
+  }
+
+  function clearProspectProfessionalError(form) {
+    form.querySelector("[data-prospection-professional-picker]")?.removeAttribute("aria-invalid");
+    const feedback = form.querySelector("#prospectionProfessionalMessage");
+    if (feedback) feedback.textContent = "";
+  }
+
+  function prospectProfessionalChoice(storeId, professionalId, editing = null) {
+    if (!professionalId) return null;
+    const professional = professionals.find((row) => row.id === professionalId);
+    if (professional?.storeId === storeId && professional.active) return professional;
+    // Arquivados podem sair da configuração, mas o registro autorizado mantém
+    // seu vínculo histórico. Apenas esse mesmo ID pode ser preservado na edição;
+    // o RPC também valida o vínculo original no banco.
+    if (editing?.storeId === storeId && editing.professionalId === professionalId
+      && (!professional || professional.storeId === storeId)) {
+      return { id: professionalId, storeId, name: professional?.name || editing.professionalName || "Responsável histórico", active: false };
+    }
+    return null;
+  }
+
   async function saveProspect(form) {
     const data = new FormData(form);
     const name = String(data.get("name") || "").trim();
     if (!name) return;
     const storeId = bridge.profile.role === "store" ? bridge.profile.storeId : selectedStoreId;
+    const prospectId = String(data.get("prospectId") || "").trim();
+    const editing = editingId ? prospects.find((row) => row.id === editingId && row.storeId === storeId) : null;
+    if ((editingId || prospectId) && (!editing || prospectId !== editing.id)) {
+      showProspectProfessionalError(form, "Esta prospecção não está disponível nesta loja. Atualize a página e tente novamente.");
+      return false;
+    }
+    const professionalId = String(data.get("professionalId") || "").trim();
+    const professional = prospectProfessionalChoice(storeId, professionalId, editing);
+    if (!professional) {
+      const message = !professionalId
+        ? "Selecione o profissional responsável pela prospecção."
+        : "Selecione um profissional ativo desta loja. O responsável arquivado só pode ser mantido no registro original.";
+      showProspectProfessionalError(form, message);
+      return false;
+    }
+    clearProspectProfessionalError(form);
     const selectedTags = data.getAll("tags").map(String);
     const wasEditing = Boolean(editingId);
     const saved = await mutate(() => bridge.rpc("lc_upsert_prospection", {
-      p_prospection_id: data.get("prospectId") || null,
+      p_prospection_id: prospectId || null,
       p_store_id: storeId,
       p_name: name,
       p_phone: String(data.get("phone") || "").trim() || null,
@@ -3220,13 +3375,14 @@
       p_notes: String(data.get("notes") || "").trim() || null,
       p_probability: String(data.get("probability") || "blue"),
       p_tags: selectedTags,
-      p_professional_id: data.get("professionalId") || null,
+      p_professional_id: professional.id,
     }), wasEditing ? "Prospecção atualizada" : "Prospecção registrada");
     if (saved) {
       editingId = "";
       prospectPrefill = null;
       render();
     }
+    return saved;
   }
 
   async function setOutcome(prospectId, values, message) {
@@ -3369,17 +3525,16 @@
     const data = new FormData(form);
     const nextStart = String(data.get("startDate") || "");
     const nextEnd = String(data.get("endDate") || "");
-    if (nextStart && nextEnd && nextStart > nextEnd) {
-      bridge.notify("A data inicial não pode ser posterior à data final.", "error");
-      return;
-    }
+    if (!validateAnalysisDateRange(nextStart, nextEnd, bridge)) return;
     const nextStoreId = bridge.profile.role === "store" ? bridge.profile.storeId : String(data.get("storeId") || "");
     if (nextStoreId !== analysisStoreId) analysisProfessionalId = "all";
     else analysisProfessionalId = String(data.get("professionalId") || "all");
+    analysisQueryFilters = readAnalysisQueryFilters(data);
     analysisStartDate = nextStart;
     analysisEndDate = nextEnd;
     analysisPeriod = "custom";
-    openAnalysis(nextStoreId);
+    calendarDate = new Date(`${nextStart}T12:00:00`);
+    openAnalysis(nextStoreId, { preserveFilters: true });
   }
 
   function applyBonusFilters(form) {
@@ -3422,7 +3577,8 @@
     analysisStartDate = formatDateInput(range.start);
     analysisEndDate = formatDateInput(range.end);
     analysisPeriod = "custom";
-    openAnalysis(analysisStoreId || selectedStoreId);
+    calendarDate = range.start;
+    openAnalysis(analysisStoreId || selectedStoreId, { preserveFilters: true });
   }
 
   function setAnalysisPeriod(period) {
@@ -3431,7 +3587,8 @@
     const window = analysisPeriodWindow(period);
     analysisStartDate = formatDateInput(window.start);
     analysisEndDate = formatDateInput(addDays(window.end, -1));
-    openAnalysis(analysisStoreId || selectedStoreId);
+    calendarDate = window.start;
+    openAnalysis(analysisStoreId || selectedStoreId, { preserveFilters: true });
   }
 
   function addTag(form) {
@@ -3605,6 +3762,14 @@
     else if (form.matches("[data-prospection-professional-form]")) addProfessional(form);
   });
 
+  root.addEventListener("invalid", (event) => {
+    if (event.target.name !== "professionalId") return;
+    const form = event.target.closest("#prospectForm");
+    if (!form) return;
+    event.preventDefault();
+    showProspectProfessionalError(form, "Selecione o profissional responsável pela prospecção.");
+  }, true);
+
   root.addEventListener("input", (event) => {
     if (event.target.closest("[data-config-store]")) updateConfigurationDraftFromInput(event.target);
     if (event.target.matches('[data-analysis-record-filter][name="search"]')) {
@@ -3627,6 +3792,10 @@
   });
 
   root.addEventListener("change", (event) => {
+    if (event.target.name === "professionalId" && event.target.closest("#prospectForm")) {
+      clearProspectProfessionalError(event.target.closest("#prospectForm"));
+      return;
+    }
     if (event.target.closest("[data-config-store]")) updateConfigurationDraftFromInput(event.target);
     if (event.target.matches("[data-analysis-record-filter]") && event.target.name !== "search") {
       updateAnalysisRecordFilter(currentAnalysisContext(), event.target);
@@ -3837,6 +4006,8 @@
     else if (action === "open-reports") openReports(button.dataset.storeId || "");
     else if (action === "apply-date-shortcut") applyDateShortcut(button.dataset.shortcutTarget || "analysis", button.dataset.shortcutValue || "this-month");
     else if (action === "set-analysis-period") setAnalysisPeriod(button.dataset.analysisPeriod || "monthly");
+    else if (action === "select-analysis-professional") selectAnalysisProfessional(currentAnalysisContext(), button.dataset.professionalId || "all");
+    else if (action === "clear-analysis-filters") clearAnalysisFilters(currentAnalysisContext());
     else if (action === "show-professional-records") {
       openAnalysisRecordsDialog(currentAnalysisContext(), button.dataset.professionalId || "all");
     }
@@ -3864,7 +4035,7 @@
     else if (action === "undo-delete-professional") undoDeleteProfessional(button.dataset.storeId, button.dataset.professionalId);
     else if (action === "calendar-prev" || action === "calendar-next") {
       calendarDate = addMonths(calendarDate, action === "calendar-prev" ? -1 : 1);
-      openAnalysis(analysisStoreId || selectedStoreId);
+      openAnalysis(analysisStoreId || selectedStoreId, { preserveFilters: true });
     }
   });
 

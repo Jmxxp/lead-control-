@@ -63,6 +63,9 @@ class FakeClock {
 function createFakeRoot(ElementConstructor = class {}) {
   return Object.assign(new ElementConstructor(), {
     innerHTML: "",
+    isConnected: true,
+    hidden: false,
+    hiddenAncestor: null,
     __attendanceHandlersBound: false,
     classList: {
       add() {},
@@ -74,6 +77,9 @@ function createFakeRoot(ElementConstructor = class {}) {
     },
     querySelectorAll() {
       return [];
+    },
+    closest() {
+      return this.hidden ? this : this.hiddenAncestor;
     },
     replaceChildren() {
       this.innerHTML = "";
@@ -120,7 +126,7 @@ function loadModuleRuntime(clock = new FakeClock()) {
     queueMicrotask,
     Element,
   }, { filename: "assets/js/attendances.js" });
-  return { clock, hooks, module: window.AttendancesModule, Element };
+  return { clock, hooks, module: window.AttendancesModule, Element, document };
 }
 
 function store(id, name) {
@@ -322,6 +328,54 @@ test("activate, refreshContext, deactivate e resetSession usam o lifecycle do co
   runtime.module.resetSession();
   await settle();
   assert.equal(subscriptions[2].cleanupCalls, 1);
+});
+
+test("operação oculta retém eventos sem refazer o formulário e reconcilia uma vez ao voltar", async () => {
+  const runtime = loadModuleRuntime();
+  const root = createFakeRoot(runtime.Element);
+  const { rpc, calls } = runtimeRpcCalls();
+  let subscription;
+  let subscriptionCount = 0;
+  await runtime.module.activate({
+    root,
+    profile: { role: "admin", id: "admin-1" },
+    stores: [store(STORE_A, "Loja A")],
+    initialStoreId: STORE_A,
+    attendanceAccessGranted: true,
+    rpc,
+    attendanceRealtime: {
+      subscribe(options) {
+        subscription = options;
+        subscriptionCount += 1;
+        return () => {};
+      },
+    },
+  });
+  await settle();
+  const states = [
+    { hide: () => { root.hidden = true; }, show: () => { root.hidden = false; } },
+    { hide: () => { root.hiddenAncestor = {}; }, show: () => { root.hiddenAncestor = null; } },
+    { hide: () => { root.isConnected = false; }, show: () => { root.isConnected = true; } },
+    { hide: () => { runtime.document.visibilityState = "hidden"; }, show: () => { runtime.document.visibilityState = "visible"; } },
+  ];
+  for (const state of states) {
+    const before = calls.length;
+    const form = root.innerHTML;
+    state.hide();
+    subscription.onEvent(event(STORE_A, "attendance"));
+    subscription.onEvent(event(STORE_A, "professional"));
+    runtime.clock.tick(300);
+    runtime.module.resumeVisibleUpdates();
+    await settle();
+    assert.equal(calls.length, before);
+    assert.equal(root.innerHTML, form);
+    state.show();
+    runtime.module.resumeVisibleUpdates();
+    await settle();
+    assert.equal(calls.slice(before).filter((call) => call.name === "lc_get_attendance_workspace").length, 1);
+    assert.equal(subscriptionCount, 1, "alternar a visibilidade não deve duplicar a assinatura");
+  }
+  runtime.module.resetSession();
 });
 
 test("trocar a implementação do bridge limpa a anterior mesmo mantendo a loja", async () => {

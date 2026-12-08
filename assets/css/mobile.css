@@ -1,7 +1,7 @@
 /*
  * Camada responsiva compartilhada.
- * No celular a composicao desktop e preservada em uma escala mais densa:
- * menos altura, mais informacao por linha e nenhum recurso removido.
+ * No celular, cada etapa tem seu proprio espaco: carteira, filtros e resultados.
+ * As regras ao fim deste arquivo priorizam leitura, toque e uma unica rolagem.
  */
 
 html {
@@ -2301,5 +2301,1625 @@ video {
 
   .store-team-list-hint {
     display: none;
+  }
+}
+
+/* Carteira e analises: uma etapa por vez e controles com espaco para toque. */
+.mobile-agency-select,
+.mobile-agency-context,
+.mobile-all-clients,
+.company-nav-label-mobile,
+.analytics-export-footer {
+  display: none;
+}
+
+.management-card-tools,
+.management-card-tools-actions {
+  display: contents;
+}
+
+.management-card-tools > summary {
+  display: none;
+}
+
+.mobile-topbar-options,
+.mobile-topbar-leading {
+  display: none;
+}
+
+.analytics-owner-scope {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.analytics-owner-scope > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.analytics-owner-scope > header > strong {
+  font-size: 0.9rem;
+}
+
+.analytics-owner-scope > header > span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.analytics-owner-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.analytics-owner-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.analytics-owner-button small {
+  color: var(--muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.analytics-owner-button.is-active {
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 10%, var(--surface));
+  color: var(--green-dark);
+}
+
+.client-workspace-context {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin-bottom: 18px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.client-workspace-context > header {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+#clientWorkspaceTitle {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.2rem;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+#clientWorkspaceSubtitle {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.client-workspace-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.client-workspace-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.client-workspace-tab.is-active,
+.client-workspace-tab[aria-selected="true"] {
+  border-color: color-mix(in srgb, var(--green) 40%, var(--line));
+  background: var(--surface);
+  color: var(--green-dark);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 4%);
+}
+
+.client-workspace-management {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.client-workspace-management h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.4;
+}
+
+.client-workspace-management > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.client-workspace-management > header {
+  display: grid;
+  gap: 5px;
+}
+
+.client-workspace-management > header > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.client-management-actions,
+.client-workspace-management-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.client-management-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 58px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 650;
+  line-height: 1.5;
+  text-align: left;
+  box-shadow: none;
+}
+
+.client-management-action > i {
+  flex: 0 0 22px;
+  color: var(--green);
+  font-size: 1.05rem;
+}
+
+.client-management-action > span {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 3px;
+  min-width: 0;
+}
+
+.client-management-action strong {
+  font-size: 0.86rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.client-management-action small {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.client-management-action > i:last-child {
+  flex-basis: 14px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.client-management-action.danger,
+.client-management-action.is-danger {
+  border-color: color-mix(in srgb, var(--rose) 35%, var(--line));
+  background: color-mix(in srgb, var(--rose) 4%, var(--surface));
+  color: var(--rose);
+}
+
+.client-management-action.danger > i,
+.client-management-action.is-danger > i {
+  color: inherit;
+}
+
+.analytics-filter-disclosure {
+  min-width: 0;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.analytics-filter-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 14px;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.analytics-filter-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.analytics-filter-disclosure > summary > span:first-child {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 9px;
+  min-width: 0;
+}
+
+.analytics-filter-disclosure > summary i {
+  color: var(--green);
+}
+
+.analytics-filter-disclosure > summary strong {
+  font-size: 0.88rem;
+}
+
+.analytics-filter-disclosure > summary small {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  font-weight: 500;
+}
+
+.analytics-filter-disclosure > .analytics-controls {
+  padding: 0 14px 14px;
+}
+
+#analyticsActiveFilterCount:not([hidden]) {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--green) 12%, var(--surface));
+  color: var(--green-dark);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 720px) {
+  :root {
+    --mobile-edge: max(12px, env(safe-area-inset-left));
+    --mobile-gap: 14px;
+    --mobile-radius: 16px;
+    --mobile-control: 46px;
+  }
+
+  body {
+    background: var(--bg);
+  }
+
+  .app-shell {
+    padding: max(12px, env(safe-area-inset-top)) var(--mobile-edge) max(20px, env(safe-area-inset-bottom));
+  }
+
+  #appView > .topbar,
+  #appView > .topbar:has(> .module-switcher[hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "identity" "actions" "modules";
+    gap: 10px;
+    padding: 14px;
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  #appView > .topbar:has(> .module-switcher[hidden]) {
+    grid-template-areas: "identity" "actions";
+  }
+
+  #appView > .topbar:has(> .mobile-topbar-options:not([hidden])) {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    grid-template-areas: "identity account" "modules modules";
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  #appView > .topbar:has(> .mobile-topbar-options:not([hidden])):has(> .module-switcher[hidden]) {
+    grid-template-areas: "identity account";
+  }
+
+  #appView > .topbar:has(> .mobile-topbar-options[open]) {
+    z-index: 40;
+  }
+
+  #appView > .topbar:has(.mobile-topbar-leading > #backAdminButton:not([hidden])) {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-areas: "back identity account" "modules modules modules";
+  }
+
+  #appView > .topbar:has(.mobile-topbar-leading > #backAdminButton:not([hidden])):has(> .module-switcher[hidden]) {
+    grid-template-areas: "back identity account";
+  }
+
+  .mobile-topbar-leading:has(> #backAdminButton:not([hidden])) {
+    display: block;
+    grid-area: back;
+    align-self: center;
+    width: 44px;
+    height: 44px;
+  }
+
+  .mobile-topbar-leading > #backAdminButton {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  #appView > .topbar:has(> .mobile-topbar-options) .topbar-identity {
+    padding-right: 0;
+  }
+
+  .mobile-topbar-options:not([hidden]) {
+    position: relative;
+    grid-area: account;
+    display: block;
+    align-self: center;
+    width: 44px;
+    height: 44px;
+  }
+
+  .mobile-topbar-options > summary {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface-soft);
+    color: var(--ink);
+    font-size: 1.15rem;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .mobile-topbar-options > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .mobile-topbar-options[open] > summary {
+    border-color: var(--green);
+    color: var(--green-dark);
+  }
+
+  .mobile-topbar-options-content {
+    position: absolute;
+    top: calc(100% + 12px);
+    right: 0;
+    z-index: 60;
+    width: min(290px, calc(100vw - 48px));
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    background: var(--surface);
+    box-shadow: 0 12px 36px rgb(0 0 0 / 16%);
+  }
+
+  #appView .mobile-topbar-options .topbar-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  #appView .mobile-topbar-options .topbar-button,
+  #appView .mobile-topbar-options .support-assistant-toggle {
+    position: static;
+    width: 100%;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    border-radius: 11px;
+    box-shadow: none;
+  }
+
+  #appView .mobile-topbar-options .topbar-status {
+    display: block;
+    grid-column: 1 / -1;
+    order: 2;
+    width: 100%;
+  }
+
+  #appView .topbar-identity {
+    gap: 12px;
+    padding-right: 48px;
+  }
+
+  #appView .topbar-identity .eyebrow {
+    font-size: 0.63rem;
+    line-height: 1.4;
+    letter-spacing: 0.04em;
+  }
+
+  #appView .topbar-identity h1,
+  #appView .topbar h1 {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 750;
+    line-height: 1.3;
+  }
+
+  #appView .topbar-actions {
+    gap: 8px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  #appView .topbar-status {
+    display: none;
+  }
+
+  #appView .topbar-actions .topbar-button {
+    flex: 0 0 44px;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  #appView .module-switcher-button {
+    min-height: 44px;
+    padding: 7px 4px;
+    font-size: 0.72rem;
+    font-weight: 650;
+    line-height: 1.2;
+  }
+
+  .company-workspace-nav,
+  .company-workspace-nav.has-three-sections {
+    position: sticky;
+    top: max(6px, env(safe-area-inset-top));
+    z-index: 25;
+    display: flex;
+    gap: 4px;
+    margin: 12px 0 16px;
+    padding: 5px;
+    border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+    border-radius: 15px;
+    background: color-mix(in srgb, var(--surface) 96%, transparent);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 5%);
+    backdrop-filter: blur(16px);
+  }
+
+  .company-nav-button {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 58px;
+    padding: 7px 3px;
+    border-radius: 11px;
+    text-align: center;
+    box-shadow: none;
+  }
+
+  .company-nav-button > i {
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: transparent;
+    font-size: 1rem;
+  }
+
+  .company-nav-button strong {
+    font-size: 0.72rem;
+    font-weight: 650;
+    line-height: 1.25;
+  }
+
+  .company-nav-button small,
+  .company-nav-label-desktop {
+    display: none;
+  }
+
+  .company-nav-label-mobile {
+    display: inline;
+  }
+
+  .admin-workspace,
+  .workspace {
+    gap: 14px;
+  }
+
+  .account-creation-bar {
+    gap: 12px;
+    padding: 14px;
+    background: var(--surface);
+    border-radius: 16px;
+  }
+
+  .account-creation-copy h2 {
+    font-size: 1.1rem;
+    font-weight: 750;
+  }
+
+  .account-creation-copy span {
+    display: none;
+  }
+
+  .account-creation-actions {
+    gap: 8px;
+  }
+
+  .compact-action-button {
+    min-height: 44px;
+    padding: 10px;
+    font-size: 0.78rem;
+    font-weight: 650;
+    border-radius: 11px;
+  }
+
+  #clientManagementArea[data-mobile-wallet-root="true"][data-mobile-wallet-view="agencies"] > .store-list-panel,
+  #clientManagementArea[data-mobile-wallet-root="true"][data-mobile-wallet-view="clients"] > #technicianListPanel {
+    display: none;
+  }
+
+  #clientManagementArea[data-mobile-wallet-root="true"] > .mobile-agency-context:not([hidden]) {
+    display: grid;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid color-mix(in srgb, var(--green) 25%, var(--line));
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--green) 5%, var(--surface));
+  }
+
+  .mobile-agency-identity > div {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  #mobileAgencyName {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+
+  #mobileAgencyCount {
+    color: var(--muted);
+    font-size: 0.74rem;
+    line-height: 1.4;
+  }
+
+  #mobileAgencyBack,
+  .mobile-all-clients:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.83rem;
+    font-weight: 650;
+    box-shadow: none;
+  }
+
+  #mobileAgencyBack {
+    justify-self: start;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .mobile-agency-context > .mobile-agency-identity {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .mobile-agency-actions .account-creation-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .mobile-agency-actions .compact-action-button {
+    min-height: 44px;
+    padding: 8px 6px;
+    font-size: 0.77rem;
+    line-height: 1.4;
+  }
+
+  .technician-list-panel,
+  .store-list-panel {
+    display: block;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    padding: 15px;
+    overflow: visible;
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  .management-list-scroll {
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .management-list-heading {
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+
+  .management-list-heading h2 {
+    font-size: 1.25rem;
+    font-weight: 750;
+    line-height: 1.3;
+  }
+
+  .management-filter-bar {
+    gap: 9px;
+    grid-auto-rows: minmax(46px, auto);
+  }
+
+  .management-search-control,
+  .management-filter-select {
+    height: 46px;
+    min-height: 46px;
+    border-radius: 12px;
+    background: var(--surface-soft);
+  }
+
+  #appView .management-search-control input,
+  #appView .management-filter-select select {
+    height: 44px;
+    min-height: 44px !important;
+    font-size: 16px !important;
+    font-weight: 500;
+  }
+
+  .management-filter-select {
+    grid-column: 1 / -1;
+  }
+
+  .management-card,
+  .technician-card {
+    gap: 14px;
+    padding: 15px;
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  #storeList {
+    gap: 9px;
+  }
+
+  .mobile-client-row {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) 18px;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    min-height: 78px;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    box-shadow: none;
+  }
+
+  .mobile-client-row:active {
+    border-color: var(--green);
+    background: color-mix(in srgb, var(--green) 7%, var(--surface));
+  }
+
+  .mobile-client-row .management-avatar {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border-radius: 11px;
+    box-shadow: none;
+  }
+
+  .mobile-client-copy {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .mobile-client-copy strong {
+    color: var(--ink);
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .mobile-client-copy small {
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .mobile-client-row > i:last-child {
+    color: var(--green);
+    font-size: 0.88rem;
+    text-align: right;
+  }
+
+  .client-workspace-context {
+    gap: 10px;
+    margin-bottom: 14px;
+    padding: 12px;
+    border-radius: 15px;
+  }
+
+  #clientWorkspaceTitle {
+    font-size: 1.08rem;
+  }
+
+  #clientWorkspaceSubtitle {
+    font-size: 0.76rem;
+  }
+
+  .client-workspace-tab {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 54px;
+    padding: 7px 4px;
+    font-size: 0.76rem;
+  }
+
+  .client-workspace-tab i {
+    font-size: 0.95rem;
+  }
+
+  .client-workspace-management {
+    gap: 12px;
+    padding: 15px;
+    border-radius: 15px;
+  }
+
+  .client-management-actions {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .client-workspace-management-actions {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .client-workspace-modules:empty,
+  .client-workspace-modules:has(> .module-switcher[hidden]),
+  body:has(#clientWorkspaceContext:not([hidden])) #storeView > .store-export-panel {
+    display: none;
+  }
+
+  .client-management-action {
+    min-height: 58px;
+    padding: 13px;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+
+  .management-profile {
+    gap: 11px;
+  }
+
+  .management-profile-copy > strong,
+  .technician-card-main > strong {
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  .management-profile-copy > span,
+  .management-meta,
+  .technician-card-main > span,
+  .technician-usage-row {
+    font-size: 0.76rem;
+    font-weight: 500;
+    line-height: 1.45;
+  }
+
+  .technician-card-main > .technician-usage-row ~ .technician-usage-row,
+  .technician-card-main > .technician-usage-track ~ .technician-usage-track {
+    display: none;
+  }
+
+  .management-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 9px;
+  }
+
+  .management-stats > span,
+  .management-stats > .feature-plan-badge {
+    flex: 0 1 auto;
+    min-height: 30px;
+    width: auto;
+    padding: 6px 8px;
+    font-size: 0.64rem;
+    font-weight: 600;
+  }
+
+  .management-stats > span:nth-child(-n + 2) {
+    flex: 1 1 42%;
+    margin-bottom: 3px;
+    font-size: 0.76rem;
+  }
+
+  .management-stats > span strong {
+    font-size: 0.88rem;
+  }
+
+  body.is-dark .management-stats .feature-plan-badge {
+    border-color: color-mix(in srgb, var(--blue) 55%, var(--line));
+    background: color-mix(in srgb, var(--blue) 8%, var(--surface));
+    color: var(--blue);
+  }
+
+  .mobile-agency-select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 46px;
+    padding: 11px;
+    border: 1px solid var(--green);
+    border-radius: 11px;
+    background: var(--green);
+    color: var(--surface);
+    font-size: 0.86rem;
+    font-weight: 700;
+    box-shadow: none;
+  }
+
+  .technician-card .card-actions .mobile-agency-select {
+    grid-column: 1 / -1;
+    min-height: 46px;
+    border-color: var(--green);
+    background: var(--green);
+    color: var(--surface);
+    font-size: 0.86rem;
+  }
+
+  #clientManagementArea[data-mobile-wallet-root="true"][data-mobile-wallet-view="clients"] #clientAgencyFilterField {
+    display: none;
+  }
+
+  .mobile-all-clients:not([hidden]) {
+    margin-bottom: 14px;
+  }
+
+  body.is-dark .mobile-agency-select {
+    color: #06291c;
+  }
+
+  .technician-card .card-actions [data-technician-login],
+  .technician-card .card-actions [data-technician-access] {
+    display: none;
+  }
+
+  .management-card .card-actions,
+  .technician-card .card-actions {
+    gap: 8px;
+    padding-top: 12px;
+  }
+
+  .management-card .card-actions > *,
+  .technician-card .card-actions > * {
+    min-height: 44px;
+    padding: 10px 8px;
+    border-radius: 11px;
+    font-size: 0.76rem;
+    font-weight: 650;
+    line-height: 1.3;
+    box-shadow: none;
+  }
+
+  .management-card .card-actions [data-store-analyze],
+  .management-card .card-actions [data-store-login] {
+    order: -1;
+  }
+
+  .management-card .card-actions .client-export-button {
+    order: 10;
+    grid-column: 1 / -1;
+    background: var(--surface-soft);
+    border-color: var(--line);
+    color: var(--muted);
+  }
+
+  .management-card-tools {
+    display: block;
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .management-card-tools > summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 10px;
+    border-radius: 10px;
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.4;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .management-card-tools > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .management-card-tools[open] > summary {
+    margin-bottom: 8px;
+    background: var(--surface-soft);
+    color: var(--ink);
+  }
+
+  .management-card-tools[open] > summary > i:last-child {
+    transform: rotate(180deg);
+  }
+
+  .management-card-tools-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .management-card-tools-actions > button {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 10px 7px;
+    border-radius: 10px;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    box-shadow: none;
+  }
+
+  .analytics-client-picker {
+    gap: 12px;
+    margin-bottom: 14px;
+    padding: 15px;
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  .analytics-client-heading {
+    gap: 10px;
+  }
+
+  .analytics-client-heading h2 {
+    font-size: 1.15rem;
+    line-height: 1.3;
+  }
+
+  .analytics-client-heading > div:last-child > span {
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
+  .analytics-client-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+
+  .analytics-client-select-field > span {
+    display: none;
+  }
+
+  .analytics-client-select-trigger {
+    min-height: 52px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  .analytics-client-trigger-copy strong {
+    font-size: 0.9rem;
+  }
+
+  .analytics-client-trigger-copy small {
+    font-size: 0.72rem;
+    font-weight: 500;
+  }
+
+  .analytics-client-options {
+    max-height: min(340px, 55dvh);
+  }
+
+  .unified-analysis-switcher {
+    gap: 10px;
+    padding: 14px;
+    margin-bottom: 14px;
+    background: var(--surface);
+    border-radius: 16px;
+    box-shadow: none;
+  }
+
+  .unified-analysis-heading > div:first-child > p,
+  .unified-analysis-heading > div:first-child > span,
+  .unified-analysis-status {
+    display: none;
+  }
+
+  .unified-analysis-heading h2 {
+    font-size: 0.95rem;
+    line-height: 1.3;
+  }
+
+  .unified-analysis-tab {
+    min-height: 54px;
+    gap: 5px;
+    font-size: 0.72rem;
+    font-weight: 650;
+    border-radius: 10px;
+  }
+
+  #adminAnalyticsSummary {
+    display: none;
+  }
+
+  .analytics-panel,
+  .analytics-content {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  #adminAnalyticsPanel {
+    border: 0;
+    background: transparent;
+  }
+
+  .analytics-content,
+  .analytics-board {
+    gap: 14px;
+  }
+
+  .analytics-toolbar {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .analytics-toggle {
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  .analytics-toggle h2,
+  .analytics-toggle strong {
+    font-size: 1.05rem;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+
+  .analytics-ai-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .analytics-ai-row > button {
+    min-height: 44px;
+    padding: 10px;
+    border-radius: 12px;
+    font-size: 0.78rem;
+    box-shadow: none;
+  }
+
+  .analytics-filter-disclosure {
+    margin-bottom: 16px;
+    border-radius: 15px;
+  }
+
+  .analytics-filter-disclosure > .analytics-controls {
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 4px 14px 14px;
+  }
+
+  .analytics-controls .field > span {
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .analytics-controls :is(input, select) {
+    min-height: 46px;
+    border-radius: 11px;
+    background: var(--surface-soft);
+    font-weight: 500;
+  }
+
+  .analytics-controls .segmented-control,
+  .analytics-controls .quick-ranges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .analytics-controls :is(.segment-button, .mini-button),
+  #analyticsClearFiltersButton {
+    min-height: 44px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    box-shadow: none;
+  }
+
+  .analytics-controls .segment-button {
+    flex: 1;
+  }
+
+  .analytics-filter-actions {
+    display: grid;
+    gap: 10px;
+  }
+
+  .analytics-filter-actions button {
+    min-height: 46px;
+    font-size: 0.85rem;
+    border-radius: 11px;
+    box-shadow: none;
+  }
+
+  .analytics-kpis {
+    gap: 10px;
+    margin: 0 0 16px;
+  }
+
+  .analytics-kpis .insight-card {
+    min-height: 100px;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  .analytics-kpis .insight-card > span {
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .analytics-kpis .insight-card > strong {
+    font-size: 1.7rem;
+    font-weight: 750;
+    line-height: 1.25;
+  }
+
+  .analytics-section-card,
+  .analytics-chart-card {
+    padding: 15px;
+    border-radius: 15px;
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  .analytics-pie-legend,
+  .analytics-legend-row,
+  .analytics-legend-count {
+    box-shadow: none;
+  }
+
+  .analytics-section-card .analytics-pie-body {
+    grid-template-columns: 100px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding: 4px 0;
+  }
+
+  .analytics-section-card .analytics-pie-wrap {
+    width: 100px;
+    min-width: 0;
+  }
+
+  .analytics-section-card .analytics-pie-visual {
+    padding: 0;
+  }
+
+  .analytics-section-card .analytics-pie-legend {
+    min-height: 0;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .analytics-section-card .analytics-legend-row {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .analytics-section-card .analytics-legend-count {
+    display: none;
+  }
+
+  .analytics-section-card .analytics-legend-copy strong,
+  .analytics-section-card .analytics-legend-copy span {
+    font-size: 0.75rem;
+    line-height: 1.4;
+  }
+
+  .analytics-owner-scope {
+    padding: 14px;
+    border-radius: 15px;
+  }
+
+  .analytics-owner-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .analytics-legend-list-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .analytics-legend-row {
+    grid-template-columns: 30px minmax(0, 1fr) 44px;
+    gap: 9px;
+    min-height: 54px;
+  }
+
+  .analytics-export-footer:not([hidden]) {
+    display: grid;
+    gap: 12px;
+    margin-top: 20px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    background: var(--surface);
+  }
+
+  .analytics-export-footer > div {
+    display: grid;
+    gap: 5px;
+  }
+
+  .analytics-export-footer strong {
+    font-size: 0.9rem;
+  }
+
+  .analytics-export-footer span {
+    color: var(--muted);
+    font-size: 0.78rem;
+    line-height: 1.5;
+  }
+
+  .analytics-export-footer .excel-export-button {
+    width: 100%;
+    min-height: 46px;
+    border-color: var(--line);
+    border-radius: 11px;
+    background: var(--surface-soft);
+    color: var(--ink);
+    font-size: 0.84rem;
+    box-shadow: none;
+  }
+
+  .analytics-export-footer .excel-export-button span {
+    color: inherit;
+  }
+
+  .attendance-analysis,
+  .attendance-analysis-grid,
+  .prospection-prospec-analysis .admin-analysis-grid {
+    gap: 14px;
+  }
+
+  .attendance-analysis-card,
+  .attendance-analysis-controls,
+  .attendance-analysis-export-section,
+  .prospection-prospec-analysis :is(.admin-store-chart, .admin-professional-performance, .admin-campaign-performance, .calendar-card),
+  .prospection-analysis-filter-panel {
+    padding: 14px;
+    border-radius: 15px;
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  .attendance-analysis-toolbar,
+  .attendance-analysis-scope,
+  .prospection-analysis-scope {
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 0.8rem;
+    line-height: 1.5;
+  }
+
+  .attendance-analysis-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    padding: 0 0 12px;
+  }
+
+  .attendance-analysis-toolbar > .attendance-search {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .attendance-analysis-toolbar .attendance-filter-button > span {
+    display: inline;
+  }
+
+  .attendance-analysis-filter-panel {
+    margin: 0 0 14px;
+    padding: 0;
+    border-top: 0;
+    background: transparent;
+  }
+
+  .attendance-analysis-header {
+    padding: 14px;
+    border-radius: 15px;
+  }
+
+  .attendance-analysis-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .attendance-analysis-kpi {
+    min-height: 88px;
+    padding: 12px 10px;
+    border-radius: 13px;
+    box-shadow: none;
+  }
+
+  .attendance-analysis-kpi small {
+    overflow: visible;
+    font-size: 0.73rem;
+    line-height: 1.35;
+    font-weight: 600;
+    white-space: normal;
+  }
+
+  .attendance-analysis-kpi strong {
+    font-size: 1.15rem;
+    font-weight: 750;
+  }
+
+  .attendance-analysis-list-panel .attendance-record-list {
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .attendance-analysis-card > header > div h3 {
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .attendance-analysis-period,
+  .attendance-analysis-filter-panel,
+  .prospection-analysis-query-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .attendance-analysis-controls :is(input, select),
+  .prospection-analysis-filter-panel :is(input, select),
+  .prospection-embedded-analysis :is(input:not([type="checkbox"]):not([type="radio"]), select) {
+    min-width: 0;
+    min-height: 46px;
+    font-size: 16px !important;
+    border-radius: 11px;
+  }
+
+  .attendance-analysis-controls label > span,
+  .prospection-analysis-filter-panel label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  body.is-dark .attendance-analysis-controls :is(input, select),
+  body.is-dark .attendance-analysis-controls .attendance-search {
+    border-color: var(--line);
+    background: var(--surface-soft);
+    color: var(--ink);
+    color-scheme: dark;
+  }
+
+  body.is-dark .attendance-analysis-controls input::placeholder {
+    color: var(--muted);
+  }
+
+  .attendance-analysis :is(button, .attendance-filter-button),
+  .prospection-prospec-analysis :is(.prospection-button, .admin-period-button, .admin-professional-select-button) {
+    min-height: 44px;
+    font-size: 0.8rem;
+    box-shadow: none;
+  }
+
+  .attendance-analysis-selection,
+  .prospection-analysis-scope {
+    align-items: center;
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+
+  .attendance-professional-row {
+    gap: 8px;
+    padding: 12px 8px;
+    border-radius: 12px;
+  }
+
+  .attendance-professional-copy > strong {
+    font-size: 0.87rem;
+    font-weight: 700;
+  }
+
+  .attendance-professional-copy > span,
+  .attendance-professional-result small {
+    font-size: 0.72rem;
+    line-height: 1.45;
+  }
+
+  .attendance-analysis-export-section {
+    display: grid;
+    gap: 12px;
+    margin-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+
+  .attendance-analysis-export-section .attendance-export-button {
+    width: 100%;
+    min-height: 46px;
+    border-color: var(--line);
+    border-radius: 11px;
+    background: var(--surface-soft);
+    color: var(--ink);
+  }
+
+  .prospection-prospec-analysis .admin-professional-row {
+    gap: 12px;
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .prospection-prospec-analysis .admin-professional-metrics strong {
+    font-size: 1rem;
+  }
+
+  .prospection-prospec-analysis .admin-professional-metrics small,
+  .prospection-prospec-analysis .admin-professional-name small {
+    font-size: 0.72rem;
+    line-height: 1.4;
+  }
+
+  .prospection-prospec-analysis .admin-professional-select-button {
+    width: 100%;
+    padding: 10px;
+    border-radius: 10px;
+    font-weight: 650;
+    text-align: left;
+  }
+
+  body.is-dark .prospection-prospec-analysis :is(.prospection-button.is-quiet, .admin-professional-list-button),
+  body.is-dark .prospection-prospec-analysis .calendar-controls button,
+  body.is-dark .prospection-analysis-filter-summary > span > i {
+    color: var(--green-dark);
+    border-color: color-mix(in srgb, var(--green) 45%, var(--line));
+  }
+
+  .prospection-prospec-analysis .admin-period-switch {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .prospection-prospec-analysis .admin-period-button {
+    flex: 1 1 auto;
+    padding-inline: 10px;
+    border-radius: 10px;
+  }
+
+  .modal-dialog,
+  .account-creation-dialog,
+  .prospection-dialog {
+    border-radius: 18px;
+  }
+
+  :is(button, a, summary, input, select, textarea):focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--green) 65%, var(--surface));
+    outline-offset: 3px;
+  }
+
+  #analyticsClientPicker,
+  #clientManagementArea,
+  [data-analysis-scope-focus],
+  .attendance-analysis-controls {
+    scroll-margin-top: 94px;
   }
 }

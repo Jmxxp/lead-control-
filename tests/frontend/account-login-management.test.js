@@ -20,6 +20,8 @@ function harness(names, dependencies = {}) {
   const context = {
     currentProfile: { role: "admin", id: "admin" },
     activeTechnicianContext: null,
+    activeStoreContext: null,
+    isManagedClientWorkspace: () => false,
     stores: [{ id: "store", name: "Loja", username: "loja" }],
     technicians: [{ id: "agency", fullName: "Agência", username: "agencia" }],
     firstRow: (value) => Array.isArray(value) ? value[0] : value,

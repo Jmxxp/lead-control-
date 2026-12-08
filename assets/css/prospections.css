@@ -1225,6 +1225,36 @@ body.is-dark .prospection-weekly-bonus-facts > span {
   font-weight: 750;
 }
 
+.prospection-view .prospection-professional-help,
+.prospection-view .prospection-professional-error {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.prospection-view .prospection-professional-help {
+  color: var(--muted);
+}
+
+.prospection-view .prospection-professional-error {
+  color: var(--rose);
+  font-weight: 750;
+}
+
+.prospection-view .prospection-professional-error:empty {
+  display: none;
+}
+
+.prospection-view [data-prospection-professional-picker][aria-invalid="true"] {
+  border-color: var(--rose);
+}
+
+.prospection-view .professional-option:has(input:focus-visible),
+.prospection-view [data-prospection-professional-picker]:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+
 .prospection-list-toolbar {
   display: grid;
   grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(130px, 0.4fr));
@@ -4247,6 +4277,200 @@ body.is-dark .prospection-import-metrics article {
 }
 
 /* Análise premium compartilhada entre a operação e a central unificada. */
+.prospection-analysis-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  padding: 15px 17px;
+  border: 1px solid color-mix(in srgb, var(--store-accent, var(--green)) 28%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--store-accent, var(--green)) 5%, var(--surface));
+}
+
+.prospection-analysis-scope > div:first-child {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.prospection-analysis-scope span,
+.prospection-analysis-scope small {
+  color: var(--muted);
+  font-size: 0.73rem;
+}
+
+.prospection-analysis-scope strong {
+  color: var(--ink);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.prospection-analysis-scope-actions,
+.prospection-analysis-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.prospection-prospec-analysis .prospection-analysis-filter-panel {
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.prospection-analysis-filter-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  padding: 13px 16px;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.prospection-analysis-filter-summary::-webkit-details-marker {
+  display: none;
+}
+
+.prospection-analysis-filter-summary > span {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 3px 7px;
+  min-width: 0;
+}
+
+.prospection-analysis-filter-summary > span > i {
+  grid-row: 1 / 3;
+  color: var(--store-accent, var(--green));
+}
+
+.prospection-analysis-filter-summary strong {
+  font-size: 0.84rem;
+}
+
+.prospection-analysis-filter-summary small {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.prospection-analysis-filter-summary > i {
+  color: var(--muted);
+  transition: transform 160ms ease;
+}
+
+.prospection-analysis-filter-panel[open] > summary > i {
+  transform: rotate(180deg);
+}
+
+.prospection-analysis-filter-content {
+  display: grid;
+  gap: 13px;
+  padding: 0 16px 16px;
+}
+
+.prospection-prospec-analysis .prospection-insight-filters.prospection-analysis-query-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.prospection-analysis-filter-actions {
+  grid-column: 1 / -1;
+}
+
+.prospection-analysis-filter-help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.71rem;
+  line-height: 1.5;
+}
+
+.prospection-analysis-period-overview {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.prospection-analysis-period-overview > summary {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.prospection-analysis-period-overview[open] > summary {
+  margin-bottom: 12px;
+}
+
+.prospection-prospec-analysis .admin-professional-select-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--store-accent, var(--green));
+  text-align: left;
+  cursor: pointer;
+}
+
+.prospection-prospec-analysis .admin-professional-select-button i {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+}
+
+.prospection-prospec-analysis .admin-professional-row.is-selected {
+  border-color: var(--store-accent, var(--green));
+  box-shadow: inset 3px 0 0 var(--store-accent, var(--green));
+}
+
+.prospection-analysis-filter-summary:focus-visible,
+.prospection-prospec-analysis .admin-professional-select-button:focus-visible {
+  outline: 2px solid var(--store-accent, var(--green));
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .prospection-analysis-scope {
+    flex-wrap: wrap;
+  }
+
+  .prospection-prospec-analysis .prospection-insight-filters.prospection-analysis-query-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .prospection-prospec-analysis .prospection-insight-filters.prospection-analysis-query-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .prospection-analysis-scope-actions,
+  .prospection-analysis-filter-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .prospection-analysis-filter-actions .prospection-button {
+    flex: 1 1 auto;
+  }
+}
+
 .prospection-analysis-control {
   position: relative;
   display: flex;

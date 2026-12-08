@@ -22,6 +22,19 @@ revertidas pelo `ROLLBACK` final.
 Novos testes de banco devem permanecer nesta pasta; migrations pertencem somente
 a `supabase/migrations/`.
 
+`prospections-required-professional.sql` valida o responsável obrigatório em
+cadastros, alterações, importações e vínculos com Atendimentos; também confere
+arquivamento, preservação dos bônus, cancelamento e exclusão completa da loja.
+Execute somente em ambiente local ou staging isolado: a preparação suspende
+temporariamente a nova trigger para simular registros legados. Encerra com
+`ROLLBACK` e não deve ser executado em produção.
+
+`team-performance.sql` confere a análise consolidada da equipe: isolamento
+entre contas e agências, funcionários homônimos em lojas diferentes, ativos sem
+movimento, históricos arquivados, somas e médias financeiras, limites de datas
+no fuso de São Paulo, cancelamentos e execução com a função pública como
+`anon`. Usa somente fixtures sintéticas transacionais e termina com `ROLLBACK`.
+
 `good-morning-included-in-attendance.sql` valida a inclusão do Bom Dia Vendedor
 em Atendimentos após a migration de inclusão: ausência de cota própria, contagem
 única de módulos adicionais, compatibilidade das RPCs, trocas de módulos após

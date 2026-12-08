@@ -1,0 +1,656 @@
+.analysis-scope-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-width: 0;
+  padding: 17px 19px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.analysis-scope-bar h2 {
+  margin: 3px 0 0;
+  color: var(--ink);
+  font-size: 1rem;
+  letter-spacing: -0.03em;
+}
+
+.analysis-scope-bar .eyebrow {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.65rem;
+}
+
+.analysis-scope-options {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.analysis-scope-options button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.analysis-scope-options button.is-active {
+  background: var(--surface);
+  color: var(--green-dark);
+  box-shadow: 0 3px 10px rgba(20, 35, 29, 0.08);
+}
+
+.analysis-scope-options button:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.team-analysis-host {
+  min-width: 0;
+}
+
+.team-analysis {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.team-analysis-header,
+.team-analysis-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-width: 0;
+}
+
+.team-analysis-header > div,
+.team-analysis-scope > div {
+  min-width: 0;
+}
+
+.team-analysis-header h2 {
+  margin: 4px 0 7px;
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
+  letter-spacing: -0.04em;
+}
+
+.team-analysis-header p,
+.team-analysis-scope span {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.team-analysis .eyebrow {
+  color: var(--green);
+  font-size: 0.67rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+}
+
+.team-analysis-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 10px 15px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--green);
+  color: #fff;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.team-analysis-button.is-secondary {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.team-analysis-button:hover {
+  filter: brightness(0.96);
+}
+
+.team-analysis-filter-panel {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.team-analysis-filter-panel > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 58px;
+  padding: 13px 17px;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.team-analysis-filter-panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.team-analysis-filter-panel > summary > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 14px;
+}
+
+.team-analysis-filter-panel > summary strong {
+  font-size: 0.78rem;
+}
+
+.team-analysis-filter-panel > summary small,
+.team-analysis-filter-panel > summary > i {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.team-analysis-filter-panel[open] > summary > i {
+  transform: rotate(180deg);
+}
+
+.team-analysis-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 13px;
+  min-width: 0;
+  padding: 0 17px 17px;
+}
+
+.team-analysis-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.69rem;
+  font-weight: 800;
+}
+
+.team-analysis-field.is-search {
+  grid-column: span 2;
+}
+
+.team-analysis-field input,
+.team-analysis-field select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.team-analysis-field input::placeholder {
+  color: var(--muted);
+  font-weight: 450;
+}
+
+.team-analysis-filter-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--rose);
+  font-size: 0.74rem;
+}
+
+.team-analysis-filter-error:empty {
+  display: none;
+}
+
+.team-analysis-results {
+  display: grid;
+  gap: 15px;
+  min-width: 0;
+}
+
+.team-analysis-scope {
+  padding: 15px 17px;
+  border: 1px solid color-mix(in srgb, var(--green) 24%, var(--line));
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--green) 5%, var(--surface));
+}
+
+.team-analysis-scope h3 {
+  margin: 4px 0;
+  color: var(--ink);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.team-analysis-scope small {
+  color: var(--green-dark);
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.team-analysis-result-count {
+  flex-shrink: 0;
+}
+
+.team-analysis-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.team-analysis-kpi {
+  display: grid;
+  align-content: start;
+  gap: 11px;
+  min-width: 0;
+  padding: 18px 16px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow: 0 8px 22px rgba(20, 35, 29, 0.035);
+}
+
+.team-analysis-kpi > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 0.73rem;
+  font-weight: 750;
+}
+
+.team-analysis-kpi i {
+  color: var(--green);
+}
+
+.team-analysis-kpi > strong {
+  color: var(--ink);
+  font-size: clamp(1.1rem, 1.9vw, 1.65rem);
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+
+.team-analysis-kpi > small {
+  color: var(--muted);
+  font-size: 0.67rem;
+  line-height: 1.45;
+}
+
+.team-analysis-counts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.team-analysis-counts > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  text-align: center;
+}
+
+.team-analysis-counts strong {
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.team-analysis-counts small {
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.team-analysis-people {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-analysis-people > li {
+  min-width: 0;
+}
+
+.team-analysis-person,
+.team-analysis-list-header {
+  display: grid;
+  grid-template-columns: minmax(165px, 1.55fr) repeat(6, minmax(0, 1fr));
+  align-items: center;
+  gap: 11px;
+}
+
+.team-analysis-list-header {
+  padding: 0 17px;
+  color: var(--muted);
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+
+.team-analysis-list-header > span:not(:first-child) {
+  text-align: right;
+}
+
+.team-analysis-person {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.team-analysis-person:hover {
+  border-color: color-mix(in srgb, var(--green) 60%, var(--line));
+  background: color-mix(in srgb, var(--green) 4%, var(--surface));
+}
+
+.team-analysis-person-identity {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.team-analysis-person-identity strong {
+  font-size: 0.83rem;
+  overflow-wrap: anywhere;
+}
+
+.team-analysis-person-identity small,
+.team-analysis-person-identity em {
+  color: var(--muted);
+  font-size: 0.67rem;
+  line-height: 1.4;
+  font-style: normal;
+  overflow-wrap: anywhere;
+}
+
+.team-analysis-person-identity small i {
+  margin-right: 5px;
+  color: var(--green);
+}
+
+.team-analysis-person-values {
+  display: contents;
+}
+
+.team-analysis-person-values > span {
+  min-width: 0;
+  text-align: right;
+}
+
+.team-analysis-person-values small {
+  display: none;
+}
+
+.team-analysis-person-values b {
+  font-size: 0.76rem;
+  overflow-wrap: anywhere;
+}
+
+.team-analysis-person > .team-analysis-person-arrow {
+  display: none;
+}
+
+.team-analysis-detail-note {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.77rem;
+  line-height: 1.5;
+}
+
+.team-analysis-detail-note i {
+  color: var(--green);
+}
+
+.team-analysis-status {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  min-height: 200px;
+  padding: 30px 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted);
+  text-align: center;
+}
+
+.team-analysis-status > i {
+  color: var(--green);
+  font-size: 1.35rem;
+}
+
+.team-analysis-status strong {
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+
+.team-analysis-status > span {
+  max-width: 560px;
+  font-size: 0.79rem;
+  line-height: 1.5;
+}
+
+.team-analysis-status.is-error > i {
+  color: var(--amber);
+}
+
+.team-analysis :is(button, input, select, summary):focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+
+@media (max-width: 1099px) {
+  .team-analysis-list-header {
+    display: none;
+  }
+
+  .team-analysis-people {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .team-analysis-person {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 15px;
+  }
+
+  .team-analysis-person-values {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .team-analysis-person-values > span {
+    display: grid;
+    gap: 4px;
+    text-align: left;
+  }
+
+  .team-analysis-person-values small {
+    display: block;
+    color: var(--muted);
+    font-size: 0.64rem;
+  }
+
+  .team-analysis-person > .team-analysis-person-arrow {
+    display: block;
+    position: absolute;
+    top: 20px;
+    right: 17px;
+    color: var(--muted);
+    font-size: 0.7rem;
+  }
+
+  .team-analysis-person-identity {
+    padding-right: 16px;
+  }
+}
+
+@media (max-width: 700px) {
+  .analysis-scope-bar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .analysis-scope-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .team-analysis {
+    gap: 14px;
+  }
+
+  .team-analysis-header {
+    align-items: start;
+  }
+
+  .team-analysis-header > .team-analysis-button {
+    min-height: 38px;
+    padding: 9px 11px;
+    font-size: 0.67rem;
+  }
+
+  .team-analysis-header h2 {
+    font-size: 1.22rem;
+    line-height: 1.2;
+  }
+
+  .team-analysis-header > div > p:last-child {
+    font-size: 0.72rem;
+  }
+
+  .team-analysis-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+    padding: 13px;
+  }
+
+  .team-analysis-field input,
+  .team-analysis-field select {
+    font-size: 16px;
+    padding: 8px;
+  }
+
+  .team-analysis-field input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+
+  .team-analysis-field.is-search,
+  .team-analysis-field.is-sort,
+  .team-analysis-apply {
+    grid-column: 1 / -1;
+  }
+
+  .team-analysis-scope {
+    flex-wrap: wrap;
+    gap: 11px;
+    padding: 13px;
+  }
+
+  .team-analysis-scope > .team-analysis-button {
+    width: 100%;
+  }
+
+  .team-analysis-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .team-analysis-kpi {
+    gap: 9px;
+    padding: 13px 11px;
+  }
+
+  .team-analysis-kpi > span {
+    gap: 5px;
+    align-items: start;
+    font-size: 0.68rem;
+    line-height: 1.35;
+  }
+
+  .team-analysis-kpi > strong {
+    font-size: clamp(0.95rem, 4.2vw, 1.35rem);
+  }
+
+  .team-analysis-kpi > small {
+    font-size: 0.63rem;
+  }
+
+  .team-analysis-counts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 12px;
+  }
+
+  .team-analysis-people {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .team-analysis-person {
+    gap: 11px;
+    padding: 14px;
+  }
+
+  .team-analysis-person-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+body.is-dark .team-analysis .team-analysis-field :is(input, select),
+body.is-dark .team-analysis .team-analysis-field select option {
+  background: var(--surface-soft) !important;
+  color: var(--ink) !important;
+  border-color: var(--line) !important;
+}

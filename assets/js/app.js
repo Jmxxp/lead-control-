@@ -84,6 +84,12 @@ let dailyReportSettingsRequestId = 0;
 let pushNotificationReturnFocus = null;
 let companyWorkspaceSection = "clients";
 let selectedAnalyticsStoreId = "";
+let analysisScope = "team";
+let mobileAgencySelectionId = "";
+let clientWorkspaceTab = "operation";
+let clientWorkspaceLastOperationModule = "leads";
+let clientWorkspaceProspectionOperation = false;
+let clientWorkspaceTabChanging = false;
 let unifiedAnalysisModule = "leads";
 let managedAccountCurrentAvatar = "";
 let managedAccountLoginBusy = false;
@@ -358,6 +364,9 @@ const legalAcceptanceStatusFilter = $("#legalAcceptanceStatusFilter");
 const legalAcceptanceList = $("#legalAcceptanceList");
 const legalAcceptanceEmpty = $("#legalAcceptanceEmpty");
 const analyticsClientPicker = $("#analyticsClientPicker");
+const analysisScopeBar = $("#analysisScopeBar");
+const analysisScopeButtons = $$("[data-analysis-scope]");
+const teamAnalyticsPanel = $("#teamAnalyticsPanel");
 const analyticsClientSelect = $("#analyticsClientSelect");
 const analyticsClientSelectTrigger = $("#analyticsClientSelectTrigger");
 const analyticsClientDropdown = $("#analyticsClientDropdown");
@@ -379,6 +388,18 @@ const prospectionAnalyticsPanel = $("#prospectionAnalyticsPanel");
 const attendanceAnalyticsPanel = $("#attendanceAnalyticsPanel");
 const moduleAccessView = $("#moduleAccessView");
 const clientManagementArea = $("#clientManagementArea");
+const mobileAgencyContext = $("#mobileAgencyContext");
+const mobileAgencyBack = $("#mobileAgencyBack");
+const mobileAgencyName = $("#mobileAgencyName");
+const mobileAgencyCount = $("#mobileAgencyCount");
+const mobileAllClientsButton = $("#mobileAllClientsButton");
+const clientWorkspaceContext = $("#clientWorkspaceContext");
+const clientWorkspaceTabs = $("#clientWorkspaceTabs");
+const clientWorkspaceButtons = $$('[data-client-workspace-tab]');
+const clientWorkspaceTitle = $("#clientWorkspaceTitle");
+const clientWorkspaceSubtitle = $("#clientWorkspaceSubtitle");
+const clientWorkspaceManagement = $("#clientWorkspaceManagement");
+const clientWorkspaceManagementActions = $("#clientWorkspaceManagementActions");
 const analyticsStoreField = $("#analyticsStoreField");
 const storeEmptyState = $("#storeEmptyState");
 const storeList = $("#storeList");
@@ -392,11 +413,21 @@ const analyticsQualifiedFilter = $("#analyticsQualifiedFilter");
 const analyticsVisitedFilter = $("#analyticsVisitedFilter");
 const analyticsScheduledFilter = $("#analyticsScheduledFilter");
 const analyticsBoughtFilter = $("#analyticsBoughtFilter");
+const analyticsOwnerField = $("#analyticsOwnerField");
+const analyticsOwnerFilter = $("#analyticsOwnerFilter");
+const analyticsOwnerScope = $("#analyticsOwnerScope");
+const analyticsOwnerSelection = $("#analyticsOwnerSelection");
+const analyticsOwnerOptions = $("#analyticsOwnerOptions");
 const analyticsSingleDate = $("#analyticsSingleDate");
 const analyticsStartDate = $("#analyticsStartDate");
 const analyticsEndDate = $("#analyticsEndDate");
 const analyticsApplyFiltersButton = $("#analyticsApplyFiltersButton");
 const analyticsFilterStatus = $("#analyticsFilterStatus");
+const analyticsFilterDisclosure = $("#analyticsFilterDisclosure");
+const analyticsFilterSummary = $("#analyticsFilterSummary");
+const analyticsActiveFilterCount = $("#analyticsActiveFilterCount");
+const analyticsClearFiltersButton = $("#analyticsClearFiltersButton");
+const analyticsExportFooter = $("#analyticsExportFooter");
 const analyticsSingleDateField = $(".analytics-single-date");
 const analyticsRangeDateFields = $$(".analytics-range-date");
 const analyticsQuickRangeField = $(".quick-range-field");
@@ -575,6 +606,7 @@ async function init() {
   syncLeadIntelligenceVisibility();
   initializeAccountCreationModals();
   bindEvents();
+  initializeMobileManagementLayout();
   initializeLeadWorkspaceSizing();
   showAuth();
   renderAiSettingsForm();
@@ -710,6 +742,17 @@ function bindEvents() {
   companyWorkspaceButtons.forEach((button) => {
     button.addEventListener("click", () => setCompanyWorkspaceSection(button.dataset.companySection));
   });
+  analysisScopeButtons.forEach((button) => {
+    button.addEventListener("click", () => setAnalysisScope(button.dataset.analysisScope));
+  });
+  clientWorkspaceTabs?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-client-workspace-tab]");
+    if (!button) return;
+    guardUnsavedOptions(() => setClientWorkspaceTab(button.dataset.clientWorkspaceTab)
+      .catch((error) => showAppNotification(readableError(error), "error")));
+  });
+  clientWorkspaceTabs?.addEventListener("keydown", handleClientWorkspaceTabKeydown);
+  clientWorkspaceManagement?.addEventListener("click", handleManagementListClick);
   unifiedAnalysisTabs?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-unified-analysis]");
     if (button) setUnifiedAnalysisModule(button.dataset.unifiedAnalysis);
@@ -785,6 +828,8 @@ function bindEvents() {
     button.addEventListener("click", () => document.getElementById(button.dataset.avatarInput)?.click());
   });
   clientWalletSearch.addEventListener("input", renderStoreList);
+  mobileAgencyBack?.addEventListener("click", returnToMobileAgencies);
+  mobileAllClientsButton?.addEventListener("click", () => selectMobileAgency("all"));
   clientAgencyFilter?.addEventListener("input", renderStoreList);
   clientAccessFilter?.addEventListener("input", renderStoreList);
   agencyWalletSearch?.addEventListener("input", renderTechnicianList);
@@ -878,6 +923,7 @@ function bindEvents() {
     analyticsVisitedFilter,
     analyticsScheduledFilter,
     analyticsBoughtFilter,
+    analyticsOwnerFilter,
   ].forEach((element) => {
     element.addEventListener("input", renderAdminAnalytics);
   });
@@ -894,6 +940,12 @@ function bindEvents() {
     button.addEventListener("click", () => setAnalyticsQuickRange(button.dataset.analyticsRange));
   });
   analyticsApplyFiltersButton.addEventListener("click", forceApplyAnalyticsFilters);
+  analyticsClearFiltersButton?.addEventListener("click", () => {
+    clearAnalyticsFilters();
+    analyticsFilterStatus.textContent = "Filtros limpos · mostrando todos os períodos.";
+    analyticsFilterStatus.classList.remove("is-error", "is-success");
+    renderAdminAnalytics();
+  });
 
   form.addEventListener("submit", handleLeadSubmit);
   clearFormButton.addEventListener("click", resetLeadForm);
@@ -1918,6 +1970,9 @@ function showAdminDashboard() {
   attendanceStoreSelectionId = "";
   companyWorkspaceSection = "clients";
   selectedAnalyticsStoreId = "";
+  mobileAgencySelectionId = "";
+  clientWorkspaceTab = "operation";
+  clientWorkspaceTabChanging = false;
   clientWalletSearch.value = "";
   if (agencyWalletSearch) agencyWalletSearch.value = "";
   if (agencyWalletFilter) agencyWalletFilter.value = "all";
@@ -1967,6 +2022,7 @@ async function handleLogout() {
     if (canLeave === false) return;
   }
   window.AttendancesModule?.deactivate?.();
+  window.TeamAnalysisModule?.destroy?.(teamAnalyticsPanel);
   await clearAttendanceRealtimeChannels();
   try {
     if (currentProfile?.sessionToken) {
@@ -1984,6 +2040,9 @@ async function handleLogout() {
     accountUsage = null;
     companyWorkspaceSection = "clients";
     selectedAnalyticsStoreId = "";
+    mobileAgencySelectionId = "";
+    clientWorkspaceTab = "operation";
+    clientWorkspaceTabChanging = false;
     stores = [];
     leads = [];
     technicians = [];
@@ -2097,8 +2156,9 @@ function updateSystemModuleControls() {
   const isInsideClient = Boolean(currentProfile && (currentProfile.role === "store" || activeStoreContext));
   supportAssistantToggle.hidden = !currentProfile;
   supportAssistantToggle.setAttribute("aria-hidden", String(!currentProfile));
-  moduleSwitcher.hidden = !isInsideClient;
-  moduleSwitcher.setAttribute("aria-hidden", String(!isInsideClient));
+  const showOperationModules = isInsideClient && (!isManagedClientWorkspace() || clientWorkspaceTab === "operation");
+  moduleSwitcher.hidden = !showOperationModules;
+  moduleSwitcher.setAttribute("aria-hidden", String(!showOperationModules));
   moduleLeadsButton.classList.toggle("is-active", isLeads);
   moduleProspectionsButton.classList.toggle("is-active", isProspections);
   moduleAttendancesButton.classList.toggle("is-active", isAttendances);
@@ -2127,7 +2187,7 @@ function updateSystemModuleControls() {
   moduleAttendancesButton.title = attendancesAllowed
     ? "Registrar e acompanhar atendimentos"
     : "Atendimentos não foi ativado para este cliente";
-  if (moduleAccessView) moduleAccessView.hidden = !isInsideClient || activeSystemModule !== "none";
+  if (moduleAccessView) moduleAccessView.hidden = !showOperationModules || activeSystemModule !== "none";
   syncBackAdminButton();
   window.SupportAssistant?.refreshCapabilities?.();
 }
@@ -2228,6 +2288,8 @@ function getOperationalModuleStores() {
 }
 
 function setProspectionVisualMode(enabled, operation = false) {
+  if (enabled && clientWorkspaceTab === "operation") clientWorkspaceProspectionOperation = operation;
+  enabled = enabled && (!isManagedClientWorkspace() || clientWorkspaceTab === "operation");
   const stylesheet = document.querySelector("#prospecOriginalStyles");
   if (stylesheet) stylesheet.disabled = !(enabled && operation);
   document.body.classList.toggle("is-prospections-module", enabled);
@@ -2235,7 +2297,7 @@ function setProspectionVisualMode(enabled, operation = false) {
 }
 
 function setAttendanceVisualMode(enabled) {
-  document.body.classList.toggle("is-attendances-module", enabled);
+  document.body.classList.toggle("is-attendances-module", enabled && (!isManagedClientWorkspace() || clientWorkspaceTab === "operation"));
 }
 
 function attendanceCompatibilityBridge() {
@@ -2254,6 +2316,10 @@ function attendanceCompatibilityBridge() {
 
 async function reconcileAttendanceAppState() {
   await refreshRemoteState();
+  if (isManagedClientWorkspace() && clientWorkspaceTab !== "operation") {
+    renderAll();
+    return;
+  }
   if (activeSystemModule === "leads") {
     renderAll();
     return;
@@ -2318,8 +2384,19 @@ async function setSystemModule(moduleName, { persist = true, force = false } = {
     return;
   }
 
+  if (isManagedClientWorkspace() && clientWorkspaceTab !== "operation" && !force) {
+    clientWorkspaceTab = "operation";
+    companyWorkspaceSection = "clients";
+    destroyEmbeddedAnalyses();
+    renderClientWorkspaceContext();
+  }
+
   if (nextModule === activeSystemModule) {
     updateSystemModuleControls();
+    renderClientWorkspaceContext();
+    if (isManagedClientWorkspace() && clientWorkspaceTab === "operation" && activeSystemModule === "attendances") {
+      await window.AttendancesModule?.resumeVisibleUpdates?.();
+    }
     return;
   }
 
@@ -2486,6 +2563,10 @@ async function setSystemModule(moduleName, { persist = true, force = false } = {
   }
 
   if (persist) localStorage.setItem(getSystemModuleStorageKey(), activeSystemModule);
+  if (isManagedClientWorkspace()) {
+    clientWorkspaceLastOperationModule = activeSystemModule;
+    renderClientWorkspaceContext();
+  }
 }
 
 
@@ -2496,8 +2577,13 @@ function openAccountCreationModal(type) {
   closeAccountCreationModal(type === "store" ? "technician" : "store");
   if (type === "store") {
     renderStoreCreationContext();
+    if (isMobileManagementViewport() && currentProfile.role === "admin" && !activeTechnicianContext
+        && technicians.some((agency) => agency.id === mobileAgencySelectionId)) {
+      storeTechnician.value = mobileAgencySelectionId;
+      syncStoreCreationAvailability();
+    }
     storeCreationModal.hidden = false;
-    requestAnimationFrame(() => (storeTechnicianField.hidden ? storeName : storeTechnician).focus());
+    requestAnimationFrame(() => (storeTechnicianField.hidden || storeTechnician.value ? storeName : storeTechnician).focus());
   } else {
     technicianCreationModal.hidden = false;
     requestAnimationFrame(() => technicianName.focus());
@@ -2719,6 +2805,12 @@ function closeSettingsModal() {
 }
 
 function handleManagementListClick(event) {
+  const mobileAgencyButton = event.target.closest("[data-mobile-agency-select]");
+  if (mobileAgencyButton) {
+    selectMobileAgency(mobileAgencyButton.dataset.mobileAgencySelect);
+    return;
+  }
+
   const accessButton = event.target.closest("[data-store-access]");
   if (accessButton) {
     openStoreAccessModal(accessButton.dataset.storeAccess);
@@ -2857,7 +2949,8 @@ function confirmDeactivateStoreAccess(id) {
     action: async () => {
       await authenticatedRpc("lc_deactivate_store_access", { p_store_id: id });
       await refreshRemoteState();
-      renderAll();
+      if (activeStoreContext?.id === id) await returnToAdmin({ force: true });
+      else renderAll();
       showAppNotification("Cliente desativado da agência");
     },
   });
@@ -2895,6 +2988,11 @@ async function deleteManagedAccount(type, id) {
       await authenticatedRpc("lc_delete_agency_account", { p_agency_id: id });
     }
     await refreshRemoteState();
+    if (type === "store" && activeStoreContext?.id === id) {
+      await returnToAdmin({ force: true });
+      showAppNotification("Cliente excluído permanentemente");
+      return;
+    }
     if (activeSystemModule === "prospections") {
       await window.ProspectionsModule?.refreshContext?.({
         stores: getOperationalModuleStores(),
@@ -3430,14 +3528,14 @@ async function handleManagedAccountSubmit(event) {
       const preferredModule = activeSystemModule === "none" ? "leads" : activeSystemModule;
       await setSystemModule(resolveAvailableSystemModule(preferredModule) || "none", { force: true });
     }
-    if (activeSystemModule === "prospections") {
+    if (activeSystemModule === "prospections" && (!isManagedClientWorkspace() || clientWorkspaceTab === "operation")) {
       await window.ProspectionsModule?.refreshContext?.({
         stores: getOperationalModuleStores(),
         agencies: technicians.map((technician) => ({ ...technician })),
         prospectionAccessGranted: canUseProspections(),
         attendanceAccessGranted: canUseAttendances(),
       });
-    } else if (activeSystemModule === "attendances") {
+    } else if (activeSystemModule === "attendances" && (!isManagedClientWorkspace() || clientWorkspaceTab === "operation")) {
       await window.AttendancesModule?.refreshContext?.({
         stores: getOperationalModuleStores(),
         agencies: technicians.map((technician) => ({ ...technician })),
@@ -3593,6 +3691,10 @@ async function openStoreAsAdmin(storeId) {
   if (!store || (currentProfile.role === "technician" && !hasStoreAgencyAccess(store, currentProfile.id))) return;
 
   activeStoreContext = store;
+  clientWorkspaceTab = "operation";
+  clientWorkspaceTabChanging = false;
+  companyWorkspaceSection = "clients";
+  destroyEmbeddedAnalyses();
   attendanceStoreSelectionId = store.id;
   sessionRole.textContent = `${currentProfile.role === "technician" ? "Agência" : "Admin"} · ${store.name}`;
   syncBackAdminButton();
@@ -3632,10 +3734,12 @@ function openTechnicianAsAdmin(technicianId) {
 }
 
 async function analyzeStore(storeId) {
-  const store = getDashboardStores().find((item) => item.id === storeId);
+  const store = getAnalysisContextStores().find((item) => item.id === storeId);
   if (!store) return;
 
   selectedAnalyticsStoreId = store.id;
+  analysisScope = "store";
+  clearAnalyticsFilters({ defaultMonth: true });
   syncAiChatStoreScope(store.id);
   companyWorkspaceSection = "analytics";
   if (store.leadEnabled) await refreshStoreConfiguration(store.id);
@@ -3648,9 +3752,9 @@ async function analyzeStore(storeId) {
   showAppNotification(`Analisando ${store.name}`);
 }
 
-async function returnToAdmin() {
+async function returnToAdmin({ force = false } = {}) {
   if (!["admin", "technician"].includes(currentProfile?.role)) return;
-  if (activeSystemModule === "prospections") {
+  if (!force && activeSystemModule === "prospections") {
     const canLeave = await window.ProspectionsModule?.requestDeactivate?.();
     if (canLeave === false) return;
   }
@@ -3667,6 +3771,10 @@ async function returnToAdmin() {
   if (moduleAccessView) moduleAccessView.hidden = true;
   clearFormButton.hidden = false;
   activeStoreContext = null;
+  clientWorkspaceTab = "operation";
+  clientWorkspaceTabChanging = false;
+  companyWorkspaceSection = "clients";
+  destroyEmbeddedAnalyses();
   attendanceStoreSelectionId = "";
   if (currentProfile.role === "admin" && activeTechnicianContext && !wasInsideStore) {
     activeTechnicianContext = null;
@@ -3689,6 +3797,127 @@ async function returnToAdmin() {
   }
   renderAll();
   resetLeadForm();
+}
+
+function isManagedClientWorkspace() {
+  return Boolean(activeStoreContext && ["admin", "technician"].includes(currentProfile?.role));
+}
+
+function renderClientWorkspaceContext() {
+  const managed = isManagedClientWorkspace();
+  if (!clientWorkspaceContext || !clientWorkspaceManagement) return;
+  clientWorkspaceContext.hidden = !managed;
+  clientWorkspaceManagement.hidden = !managed || clientWorkspaceTab !== "management";
+  companyWorkspaceNav.hidden = managed;
+  document.body.classList.toggle("is-managed-client-workspace", managed);
+  const moduleMount = document.getElementById("clientWorkspaceOperationModules");
+  if (managed && moduleMount && moduleSwitcher.parentElement !== moduleMount) {
+    moduleMount.appendChild(moduleSwitcher);
+  } else if (!managed && moduleMount && moduleSwitcher.parentElement === moduleMount) {
+    const header = document.querySelector("#appView > .topbar");
+    const actions = Array.from(header?.children || []).find((child) => child.classList.contains("topbar-actions"));
+    header?.insertBefore(moduleSwitcher, actions || document.getElementById("mobileTopbarOptions"));
+  }
+  if (!managed) return;
+
+  const store = activeStoreContext;
+  clientWorkspaceContext.dataset.tab = clientWorkspaceTab;
+  clientWorkspaceTitle.textContent = store.name;
+  clientWorkspaceSubtitle.textContent = `@${store.username || store.name} · ${clientWorkspaceTab === "operation" ? "Rotina da equipe" : clientWorkspaceTab === "analysis" ? "Resultados deste cliente" : "Cadastro e acessos"}`;
+  clientWorkspaceButtons.forEach((button) => {
+    const selected = button.dataset.clientWorkspaceTab === clientWorkspaceTab;
+    button.classList.toggle("is-active", selected);
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+    button.disabled = clientWorkspaceTabChanging;
+  });
+  analyticsClientPicker.hidden = true;
+  adminView.hidden = clientWorkspaceTab !== "analysis";
+  const operation = clientWorkspaceTab === "operation";
+  moduleSwitcher.hidden = !operation;
+  moduleSwitcher.setAttribute("aria-hidden", String(!operation));
+  storeView.hidden = !operation || activeSystemModule !== "leads";
+  prospectionView.hidden = !operation || activeSystemModule !== "prospections";
+  attendanceView.hidden = !operation || activeSystemModule !== "attendances";
+  if (moduleAccessView) moduleAccessView.hidden = !operation || activeSystemModule !== "none";
+  if (!operation) {
+    appointmentMonitorToggle.hidden = true;
+    appointmentMonitorPanel.hidden = true;
+  }
+  setProspectionVisualMode(operation && activeSystemModule === "prospections", clientWorkspaceProspectionOperation);
+  setAttendanceVisualMode(operation && activeSystemModule === "attendances");
+  if (clientWorkspaceTab === "management") {
+    clientWorkspaceManagementActions.innerHTML = clientWorkspaceManagementMarkup(store);
+  }
+}
+
+function clientWorkspaceManagementMarkup(store) {
+  const isRootAdmin = currentProfile?.role === "admin" && !activeTechnicianContext;
+  const isAgency = currentProfile?.role === "technician" && hasStoreAgencyAccess(store, currentProfile.id);
+  const action = (attributes, icon, title, description, danger = false) => `<button class="client-management-action${danger ? " is-danger" : ""}" type="button" ${attributes}><i class="fa-solid ${icon}" aria-hidden="true"></i><span><strong>${title}</strong><small>${description}</small></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>`;
+  const id = escapeHtml(store.id);
+  return [
+    canManageStoreAccount(store.id) ? action(`data-account-edit="store" data-account-id="${id}"`, "fa-pen-to-square", "Editar cadastro", "Nome, login, imagem, equipe e módulos do cliente.") : "",
+    isRootAdmin ? action(`data-store-access="${id}"`, "fa-user-shield", "Quem tem acesso", "Gerencie as agências que podem acessar este cliente.") : "",
+    action(`data-store-export="${id}"`, "fa-file-excel", "Exportar dados", "Baixe os registros deste cliente em Excel."),
+    isAgency ? action(`data-account-deactivate="store" data-account-id="${id}"`, "fa-user-lock", "Desativar cliente", "Revise a confirmação antes de remover o acesso.", true) : "",
+    isRootAdmin ? action(`data-account-delete="store" data-account-id="${id}"`, "fa-trash", "Excluir cliente", "A exclusão exige confirmação e não pode ser desfeita.", true) : "",
+  ].join("");
+}
+
+async function setClientWorkspaceTab(tab) {
+  if (!isManagedClientWorkspace() || !["operation", "analysis", "management"].includes(tab)
+      || clientWorkspaceTabChanging || tab === clientWorkspaceTab) return;
+  const storeId = activeStoreContext.id;
+  const previousTab = clientWorkspaceTab;
+  clientWorkspaceTabChanging = true;
+  clientWorkspaceButtons.forEach((button) => { button.disabled = true; });
+  try {
+    if (previousTab === "operation" && activeSystemModule === "prospections") {
+      const canLeave = await window.ProspectionsModule?.requestDeactivate?.();
+      if (canLeave === false) return;
+    }
+    if (!isManagedClientWorkspace() || activeStoreContext.id !== storeId) return;
+    if (previousTab === "operation") {
+      clientWorkspaceLastOperationModule = activeSystemModule;
+      clientWorkspaceProspectionOperation = document.body.classList.contains("is-prospections-operation");
+    }
+    if (previousTab === "analysis") destroyEmbeddedAnalyses();
+    clientWorkspaceTab = tab;
+    companyWorkspaceSection = tab === "analysis" ? "analytics" : "clients";
+    if (tab === "analysis") {
+      analysisScope = "store";
+      clearAnalyticsFilters({ defaultMonth: true });
+      selectedAnalyticsStoreId = storeId;
+      syncAiChatStoreScope(storeId);
+      if (isStoreModuleEnabled(activeStoreContext, clientWorkspaceLastOperationModule)) {
+        unifiedAnalysisModule = clientWorkspaceLastOperationModule;
+      }
+    }
+    closeAiChat();
+    renderAll();
+    if (tab === "operation") {
+      if (activeSystemModule !== "none" && !canUseSystemModule(activeSystemModule)) {
+        await setSystemModule(resolveAvailableSystemModule(clientWorkspaceLastOperationModule) || "none", { persist: false });
+      }
+      if (activeSystemModule === "attendances") await window.AttendancesModule?.resumeVisibleUpdates?.();
+    }
+  } finally {
+    clientWorkspaceTabChanging = false;
+    renderClientWorkspaceContext();
+  }
+}
+
+function handleClientWorkspaceTabKeydown(event) {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  const buttons = clientWorkspaceButtons.filter((button) => !button.disabled);
+  if (!buttons.length) return;
+  const index = Math.max(0, buttons.indexOf(document.activeElement));
+  const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+    : (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+  event.preventDefault();
+  buttons[nextIndex].focus();
+  buttons[nextIndex].click();
 }
 
 async function handleLeadSubmit(event) {
@@ -4256,6 +4485,7 @@ function renderAll() {
   renderLeadList();
   renderTodayCount();
   scheduleLeadWorkspaceSizing();
+  renderClientWorkspaceContext();
 }
 
 function renderConfiguredCategoryLabels() {
@@ -4271,29 +4501,48 @@ function renderConfiguredCategoryLabels() {
 
 function renderAdminDashboard() {
   const isRootAdmin = currentProfile?.role === "admin" && !activeTechnicianContext;
-  const dashboardStores = getDashboardStores();
+  const dashboardStores = getAnalysisContextStores();
+  if (selectedAnalyticsStoreId && !dashboardStores.some((store) => store.id === selectedAnalyticsStoreId)) {
+    selectedAnalyticsStoreId = "";
+    syncAiChatStoreScope("");
+  }
   const selectedStore = dashboardStores.find((store) => store.id === selectedAnalyticsStoreId) || null;
   const selectedLeads = selectedStore ? leads.filter((lead) => lead.storeId === selectedStore.id) : [];
   const isAnalytics = companyWorkspaceSection === "analytics";
+  const isTeamAnalysis = isAnalytics && !isManagedClientWorkspace() && analysisScope === "team"
+    && ["admin", "technician"].includes(currentProfile?.role);
   const isBackups = companyWorkspaceSection === "backups";
   const isLegal = companyWorkspaceSection === "legal" && isRootAdmin;
   const isClients = companyWorkspaceSection === "clients";
+
+  if (mobileAgencySelectionId && mobileAgencySelectionId !== "all"
+      && !technicians.some((agency) => agency.id === mobileAgencySelectionId)) {
+    mobileAgencySelectionId = "";
+  }
+  renderMobileAgencyContext(isRootAdmin);
 
   clientManagementArea.hidden = !isClients;
   backupCenter.hidden = !isBackups;
   legalAdminCenter.hidden = !isLegal;
   legalTermsNavButton.hidden = !isRootAdmin;
   companyWorkspaceNav.classList.toggle("has-three-sections", !isRootAdmin);
-  analyticsClientPicker.hidden = !isAnalytics;
+  analyticsClientPicker.hidden = !isAnalytics || isTeamAnalysis;
+  if (analysisScopeBar) analysisScopeBar.hidden = !isAnalytics || isManagedClientWorkspace();
+  analysisScopeButtons.forEach((button) => {
+    const selected = button.dataset.analysisScope === analysisScope;
+    button.classList.toggle("is-active", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+  renderTeamAnalysis(isTeamAnalysis);
   if (!isAnalytics) setAnalyticsClientDropdown(false);
-  analyticsSelectionEmpty.hidden = !isAnalytics || Boolean(selectedStore);
-  renderUnifiedAnalysisShell(selectedStore, isAnalytics);
+  analyticsSelectionEmpty.hidden = !isAnalytics || isTeamAnalysis || Boolean(selectedStore);
+  renderUnifiedAnalysisShell(selectedStore, isAnalytics && !isTeamAnalysis);
   clientCapacityPanel.hidden = !isClients;
   companyWorkspaceButtons.forEach((button) => {
     button.classList.toggle("is-active", button.dataset.companySection === companyWorkspaceSection);
   });
 
-  accountCreationBar.hidden = !isClients;
+  accountCreationBar.hidden = !isClients || (isRootAdmin && isMobileManagementViewport());
   openTechnicianCreation.hidden = !isRootAdmin;
   openStoreCreation.hidden = !isClients;
   storeForm.hidden = false;
@@ -4323,6 +4572,37 @@ function renderAdminDashboard() {
   renderCurrentSessionAvatar();
 }
 
+function setAnalysisScope(scope) {
+  if (!["team", "store"].includes(scope) || isManagedClientWorkspace()
+      || !["admin", "technician"].includes(currentProfile?.role) || analysisScope === scope) return;
+  analysisScope = scope;
+  if (scope === "store") clearAnalyticsFilters({ defaultMonth: true });
+  setAnalyticsClientDropdown(false);
+  renderAll();
+}
+
+function renderTeamAnalysis(visible) {
+  if (!teamAnalyticsPanel) return;
+  teamAnalyticsPanel.hidden = !visible;
+  if (!visible) {
+    window.TeamAnalysisModule?.destroy?.(teamAnalyticsPanel);
+    return;
+  }
+  const authorizedStores = getDashboardStores().filter((store) => isStoreModuleEnabled(store, "attendances"));
+  const api = window.TeamAnalysisModule;
+  if (typeof api?.mount !== "function") {
+    teamAnalyticsPanel.innerHTML = '<div class="embedded-analysis-error"><strong>Atualize a página para carregar o comparativo da equipe.</strong></div>';
+    return;
+  }
+  api.mount({
+    root: teamAnalyticsPanel,
+    profile: currentProfile ? { ...currentProfile } : null,
+    stores: authorizedStores.map((store) => ({ ...store })),
+    rpc: authenticatedRpc,
+    notify: showAppNotification,
+  });
+}
+
 function setUnifiedAnalysisModule(module) {
   if (!["leads", "prospections", "attendances"].includes(module)) return;
   const selectedStore = getDashboardStores().find((store) => store.id === selectedAnalyticsStoreId) || null;
@@ -4332,8 +4612,10 @@ function setUnifiedAnalysisModule(module) {
     return;
   }
   if (unifiedAnalysisModule === module) return;
+  destroyEmbeddedAnalyses();
   unifiedAnalysisModule = module;
   renderAdminDashboard();
+  renderClientWorkspaceContext();
 }
 
 function handleUnifiedAnalysisTabKeydown(event) {
@@ -4439,6 +4721,11 @@ function scheduleEmbeddedAnalysis(module, root, store) {
   root.innerHTML = `<div class="embedded-analysis-loading"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><strong>Carregando análise de ${module === "prospections" ? "Prospecções" : "Atendimentos"}</strong><span>Dados exclusivos de ${escapeHtml(store.name)}.</span></div>`;
 
   queueMicrotask(async () => {
+    if (root.dataset.analysisGeneration !== String(generation)
+        || root.dataset.analysisKey !== key
+        || companyWorkspaceSection !== "analytics"
+        || unifiedAnalysisModule !== module
+        || selectedAnalyticsStoreId !== store.id) return;
     const api = module === "prospections" ? window.ProspectionsModule : window.AttendancesModule;
     try {
       if (typeof api?.renderEmbeddedAnalysis !== "function") throw new Error("A análise deste módulo ainda não foi carregada.");
@@ -4476,6 +4763,10 @@ function setCompanyWorkspaceSection(section) {
   if (section !== "clients") {
     closeAllAccountCreationModals();
     closeStoreAccessModal();
+  }
+  if (section === "analytics" && companyWorkspaceSection !== "analytics") {
+    analysisScope = "team";
+    clearAnalyticsFilters({ defaultMonth: true });
   }
   companyWorkspaceSection = section;
   renderAll();
@@ -4624,16 +4915,18 @@ function downloadCurrentLegalDocument() {
 }
 
 async function handleAnalyticsClientSelection() {
-  const storeId = analyticsClientSelector.value;
-  selectedAnalyticsStoreId = getDashboardStores().some((store) => store.id === storeId) ? storeId : "";
+  const storeId = isManagedClientWorkspace() ? activeStoreContext.id : analyticsClientSelector.value;
+  selectedAnalyticsStoreId = getAnalysisContextStores().some((store) => store.id === storeId) ? storeId : "";
   syncAiChatStoreScope(selectedAnalyticsStoreId);
   await refreshStoreConfiguration(selectedAnalyticsStoreId);
-  clearAnalyticsFilters();
+  analysisScope = "store";
+  clearAnalyticsFilters({ defaultMonth: true });
   renderAll();
 }
 
 async function selectAnalyticsClient(storeId) {
-  analyticsClientSelector.value = getDashboardStores().some((store) => store.id === storeId) ? storeId : "";
+  if (isManagedClientWorkspace() && activeStoreContext.id !== storeId) return;
+  analyticsClientSelector.value = getAnalysisContextStores().some((store) => store.id === storeId) ? storeId : "";
   setAnalyticsClientDropdown(false);
   await handleAnalyticsClientSelection();
 }
@@ -4695,7 +4988,7 @@ function handleAnalyticsClientOptionsKeydown(event) {
 }
 
 function renderAnalyticsClientPicker(selectedStore) {
-  const dashboardStores = getDashboardStores();
+  const dashboardStores = getAnalysisContextStores();
   analyticsClientSelector.innerHTML = '<option value="">Escolha uma loja</option>' + dashboardStores
     .map((store) => `<option value="${store.id}"${store.id === selectedStore?.id ? " selected" : ""}>${escapeHtml(store.name)}</option>`)
     .join("");
@@ -4727,7 +5020,7 @@ function renderAnalyticsClientPicker(selectedStore) {
 
 function renderAnalyticsClientOptions() {
   const search = normalizeSearchText(analyticsClientSearch.value.trim());
-  const dashboardStores = getDashboardStores().filter((store) => !search || [store.name, store.username]
+  const dashboardStores = getAnalysisContextStores().filter((store) => !search || [store.name, store.username]
     .some((value) => normalizeSearchText(value).includes(search)));
 
   analyticsClientOptionsEmpty.hidden = dashboardStores.length > 0;
@@ -4764,6 +5057,134 @@ function hasStoreAgencyAccess(store, agencyId) {
   return Array.isArray(store.agencyIds)
     ? store.agencyIds.includes(agencyId)
     : store.technicianId === agencyId;
+}
+
+function isMobileManagementViewport() {
+  return Boolean(window.matchMedia?.("(max-width: 720px)").matches);
+}
+
+function mobileAgencyWalletStores(rows) {
+  const shouldScope = isMobileManagementViewport()
+    && currentProfile?.role === "admin"
+    && !activeTechnicianContext
+    && mobileAgencySelectionId
+    && mobileAgencySelectionId !== "all";
+  return shouldScope
+    ? rows.filter((store) => hasStoreAgencyAccess(store, mobileAgencySelectionId))
+    : rows;
+}
+
+function getAnalysisContextStores() {
+  const authorizedStores = getDashboardStores();
+  if (isManagedClientWorkspace()) {
+    return authorizedStores.filter((store) => store.id === activeStoreContext.id);
+  }
+  return mobileAgencyWalletStores(authorizedStores);
+}
+
+function initializeMobileManagementLayout() {
+  const media = window.matchMedia?.("(max-width: 720px)");
+  syncMobileManagementLayout();
+  syncMobileTopbarLayout();
+  media?.addEventListener?.("change", () => {
+    syncMobileManagementLayout();
+    syncMobileTopbarLayout();
+    renderAll();
+  });
+  const menu = document.getElementById("mobileTopbarOptions");
+  document.addEventListener("click", (event) => {
+    if (!menu?.open) return;
+    const action = event.target.closest?.(".topbar-button");
+    if (!menu.contains(event.target) || (action && action.id !== "themeToggle")) menu.open = false;
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !menu?.open) return;
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+    event.preventDefault();
+  });
+}
+
+function syncMobileTopbarLayout() {
+  const mobile = isMobileManagementViewport();
+  const header = document.querySelector("#appView > .topbar");
+  const menu = document.getElementById("mobileTopbarOptions");
+  const actions = header?.querySelector(".topbar-actions");
+  const menuContent = menu?.querySelector(".mobile-topbar-options-content");
+  if (!header || !menu || !actions || !menuContent) return;
+  const leading = document.getElementById("mobileTopbarLeading");
+  menu.open = false;
+  menu.hidden = !mobile;
+  if (leading) leading.hidden = !mobile;
+  if (mobile) {
+    menuContent.appendChild(actions);
+    leading?.appendChild(backAdminButton);
+  } else {
+    header.insertBefore(actions, menu);
+    actions.insertBefore(backAdminButton, appointmentMonitorToggle);
+  }
+}
+
+function syncMobileManagementLayout() {
+  const mobile = isMobileManagementViewport();
+  if (analyticsFilterDisclosure) analyticsFilterDisclosure.open = !mobile;
+  if (exportLeadsButton && analyticsExportFooter && analyticsActions) {
+    if (mobile) analyticsExportFooter.appendChild(exportLeadsButton);
+    else analyticsActions.prepend(exportLeadsButton);
+  }
+}
+
+function renderMobileAgencyContext(isRootAdmin) {
+  const visible = isMobileManagementViewport() && isRootAdmin;
+  const selectedAgency = technicians.find((agency) => agency.id === mobileAgencySelectionId);
+  clientManagementArea.dataset.mobileWalletRoot = String(isRootAdmin);
+  clientManagementArea.dataset.mobileWalletView = mobileAgencySelectionId ? "clients" : "agencies";
+  if (mobileAgencyContext) {
+    mobileAgencyContext.hidden = !visible;
+  }
+  if (mobileAgencyBack) mobileAgencyBack.hidden = !mobileAgencySelectionId;
+  if (mobileAgencyName) mobileAgencyName.textContent = selectedAgency?.fullName || selectedAgency?.username
+    || (mobileAgencySelectionId === "all" ? "Todos os clientes" : "Agências e clientes");
+  if (mobileAgencyCount) {
+    const count = mobileAgencyWalletStores(getDashboardStores()).length;
+    mobileAgencyCount.textContent = mobileAgencySelectionId
+      ? `${count} cliente${count === 1 ? "" : "s"} na carteira`
+      : `${technicians.length} agência${technicians.length === 1 ? "" : "s"} · selecione para ver os clientes`;
+  }
+  const actions = document.querySelector(".account-creation-actions");
+  const mobileActions = document.getElementById("mobileAgencyActions");
+  if (actions && mobileActions) {
+    if (visible) mobileActions.appendChild(actions);
+    else accountCreationBar.appendChild(actions);
+  }
+  if (mobileAllClientsButton) mobileAllClientsButton.hidden = !isRootAdmin || !isMobileManagementViewport();
+}
+
+function selectMobileAgency(agencyId) {
+  if (!isMobileManagementViewport() || currentProfile?.role !== "admin" || activeTechnicianContext) return;
+  if (agencyId !== "all" && !technicians.some((agency) => agency.id === agencyId)) return;
+  mobileAgencySelectionId = agencyId;
+  companyWorkspaceSection = "clients";
+  selectedAnalyticsStoreId = "";
+  clientWalletSearch.value = "";
+  if (clientAccessFilter) clientAccessFilter.value = "all";
+  if (clientAgencyFilter) clientAgencyFilter.value = "all";
+  analyticsClientSearch.value = "";
+  syncAiChatStoreScope("");
+  renderAll();
+  mobileAgencyBack?.focus({ preventScroll: true });
+  clientManagementArea.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
+function returnToMobileAgencies() {
+  mobileAgencySelectionId = "";
+  companyWorkspaceSection = "clients";
+  clientWalletSearch.value = "";
+  if (clientAccessFilter) clientAccessFilter.value = "all";
+  if (clientAgencyFilter) clientAgencyFilter.value = "all";
+  renderAll();
+  agencyWalletSearch?.focus({ preventScroll: true });
+  clientManagementArea.scrollIntoView({ block: "start", behavior: "smooth" });
 }
 
 function getDashboardStores() {
@@ -4955,7 +5376,7 @@ function renderStoreList() {
     return;
   }
 
-  const allDashboardStores = getDashboardStores();
+  const allDashboardStores = mobileAgencyWalletStores(getDashboardStores());
   const search = normalizeSearchText(clientWalletSearch.value.trim());
   const agencyFilter = clientAgencyFilter?.value || "all";
   const accessFilter = clientAccessFilter?.value || "all";
@@ -4986,7 +5407,11 @@ function renderStoreList() {
     : "Crie o primeiro acesso para começar a receber leads.";
   storeList.innerHTML = dashboardStores
     .map(
-      (store) => `
+      (store) => isMobileManagementViewport() ? `<button class="mobile-client-row" type="button" data-store-login="${escapeHtml(store.id)}" aria-label="Entrar em ${escapeHtml(store.name)}">
+        ${renderProfileAvatar(store.avatarUrl, store.name, "store")}
+        <span class="mobile-client-copy"><strong>${escapeHtml(store.name)}</strong><small>@${escapeHtml(store.username)} · ${store.leadsCount} lead${store.leadsCount === 1 ? "" : "s"}</small></span>
+        <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+      </button>` : `
         <article class="lead-card management-card">
           <div class="management-profile">
             ${renderProfileAvatar(store.avatarUrl, store.name, "store")}
@@ -5017,23 +5442,30 @@ function renderStoreList() {
             </div>
           </div>
           <div class="card-actions">
-            <button class="mini-button client-export-button" type="button" data-store-export="${store.id}">
-              <i class="fa-solid fa-file-excel" aria-hidden="true"></i>Exportar dados
-            </button>
             <button class="secondary-button" type="button" data-store-analyze="${store.id}">
               <i class="fa-solid fa-chart-line" aria-hidden="true"></i>Analisar
             </button>
             ${canEnterStore ? `<button class="mini-button" type="button" data-store-login="${store.id}"><i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i>Entrar</button>` : ""}
-            ${isRootAdmin ? `<button class="mini-button access-manager-button" type="button" data-store-access="${store.id}"><i class="fa-solid fa-user-shield" aria-hidden="true"></i>Quem tem acesso</button>` : ""}
-            ${canManageStoreAccount(store.id) ? `<button class="mini-button" type="button" data-account-edit="store" data-account-id="${store.id}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Editar</button>` : ""}
-            ${isAgency ? `<button class="mini-button danger subtle-danger" type="button" data-account-deactivate="store" data-account-id="${store.id}">Desativar</button>` : ""}
-            ${isRootAdmin ? `<button class="mini-button danger" type="button" data-account-delete="store" data-account-id="${store.id}">Excluir</button>` : ""}
+            ${renderManagementCardTools("Gerenciar cliente", `
+              <button class="mini-button client-export-button" type="button" data-store-export="${store.id}"><i class="fa-solid fa-file-excel" aria-hidden="true"></i>Exportar dados</button>
+              ${isRootAdmin ? `<button class="mini-button access-manager-button" type="button" data-store-access="${store.id}"><i class="fa-solid fa-user-shield" aria-hidden="true"></i>Quem tem acesso</button>` : ""}
+              ${canManageStoreAccount(store.id) ? `<button class="mini-button" type="button" data-account-edit="store" data-account-id="${store.id}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Editar</button>` : ""}
+              ${isAgency ? `<button class="mini-button danger subtle-danger" type="button" data-account-deactivate="store" data-account-id="${store.id}">Desativar</button>` : ""}
+              ${isRootAdmin ? `<button class="mini-button danger" type="button" data-account-delete="store" data-account-id="${store.id}">Excluir</button>` : ""}
+            `, store.name)}
           </div>
         </article>
       `,
     )
     .join("");
 
+}
+
+function renderManagementCardTools(label, actions, accountName = "") {
+  return `<details class="management-card-tools"${isMobileManagementViewport() ? "" : " open"}>
+    <summary aria-label="${escapeHtml(`${label}${accountName ? `: ${accountName}` : ""}`)}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i><span>${escapeHtml(label)}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+    <div class="management-card-tools-actions">${actions}</div>
+  </details>`;
 }
 
 function renderTechnicianList() {
@@ -5085,9 +5517,12 @@ function renderTechnicianList() {
           </div>
         </div>
         <div class="card-actions">
+          <button class="secondary-button mobile-agency-select" type="button" data-mobile-agency-select="${escapeHtml(technician.id)}" aria-label="Ver clientes de ${escapeHtml(technician.fullName || technician.username)}"><i class="fa-solid fa-users" aria-hidden="true"></i>Ver clientes<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
           <button class="secondary-button" type="button" data-technician-login="${technician.id}"><i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i>Acessar</button>
-          <button class="mini-button" type="button" data-account-edit="technician" data-account-id="${technician.id}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Editar plano</button>
-          <button class="mini-button danger" type="button" data-account-delete="technician" data-account-id="${technician.id}">Excluir</button>
+          ${renderManagementCardTools("Gerenciar agência", `
+            <button class="mini-button" type="button" data-account-edit="technician" data-account-id="${technician.id}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Editar plano</button>
+            <button class="mini-button danger" type="button" data-account-delete="technician" data-account-id="${technician.id}">Excluir</button>
+          `, technician.fullName || technician.username)}
         </div>
       </article>
     `;
@@ -5480,7 +5915,64 @@ function renderAnalyticsFilters() {
   fillSelectWithEntries(analyticsVisitedFilter, withNoAnswer(options.visited), "Todas");
   fillSelectWithEntries(analyticsScheduledFilter, withNoAnswer(options.scheduled), "Todos");
   fillSelectWithEntries(analyticsBoughtFilter, withNoAnswer(options.bought), "Todas");
+  renderAnalyticsOwnerFilter();
   renderCustomFilters(analyticsCustomFilters, "Todas");
+}
+
+function analyticsOwnerNames() {
+  return [...new Set(getDashboardLeads()
+    .filter((lead) => lead.storeId === selectedAnalyticsStoreId)
+    .map((lead) => String(lead.ownerName || "").trim())
+    .filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
+function analyticsOwnerFilterValue(lead) {
+  const name = String(lead?.ownerName || "").trim();
+  return name ? `name:${name}` : "unassigned";
+}
+
+function renderAnalyticsOwnerFilter() {
+  const names = analyticsOwnerNames();
+  const currentValue = analyticsOwnerFilter.value;
+  analyticsOwnerField.hidden = names.length === 0;
+  analyticsOwnerFilter.innerHTML = '<option value="">Todos os responsáveis</option><option value="unassigned">Sem responsável</option>'
+    + names.map((name) => `<option value="${escapeHtml(`name:${name}`)}">${escapeHtml(name)}</option>`).join("");
+  analyticsOwnerFilter.value = names.length && [...analyticsOwnerFilter.options].some((option) => option.value === currentValue)
+    ? currentValue
+    : "";
+}
+
+function renderAnalyticsOwnerScope() {
+  const names = analyticsOwnerNames();
+  analyticsOwnerScope.hidden = names.length === 0;
+  if (!names.length) {
+    analyticsOwnerOptions.innerHTML = "";
+    return;
+  }
+  const rows = getAnalyticsLeads({ ignoreOwner: true });
+  const selected = analyticsOwnerFilter.value;
+  const choices = [
+    { value: "", label: "Todos", count: rows.length },
+    ...names.map((name) => ({
+      value: `name:${name}`,
+      label: name,
+      count: rows.filter((lead) => analyticsOwnerFilterValue(lead) === `name:${name}`).length,
+    })),
+    { value: "unassigned", label: "Sem responsável", count: rows.filter((lead) => analyticsOwnerFilterValue(lead) === "unassigned").length },
+  ];
+  analyticsOwnerSelection.textContent = selected
+    ? `Análise de ${selected === "unassigned" ? "leads sem responsável" : selected.slice(5)} · período e filtros mantidos`
+    : "Selecione um nome para ver apenas os leads desse responsável.";
+  analyticsOwnerOptions.innerHTML = choices.map((choice) => `<button class="analytics-owner-button${selected === choice.value ? " is-active" : ""}" type="button" data-analytics-owner="${escapeHtml(choice.value)}" aria-pressed="${String(selected === choice.value)}"><span>${escapeHtml(choice.label)}</span><small>${choice.count} lead${choice.count === 1 ? "" : "s"}</small></button>`).join("");
+}
+
+function selectAnalyticsOwner(value) {
+  const validValues = ["", "unassigned", ...analyticsOwnerNames().map((name) => `name:${name}`)];
+  if (!validValues.includes(value)) return;
+  analyticsOwnerFilter.value = value;
+  renderAdminAnalytics();
+  Array.from(analyticsOwnerOptions.querySelectorAll("[data-analytics-owner]"))
+    .find((button) => button.dataset.analyticsOwner === value)?.focus({ preventScroll: true });
 }
 
 function renderCustomFilters(container, firstLabel) {
@@ -6275,6 +6767,8 @@ function continuePendingAction() {
 
 function renderAdminAnalytics() {
   const filtered = getAnalyticsLeads();
+  renderAnalyticsFilterSummary();
+  renderAnalyticsOwnerScope();
   const total = filtered.length;
   const visited = countByValue(filtered, "visited", "Sim");
   const scheduled = countByValue(filtered, "scheduled", "Sim");
@@ -6285,6 +6779,10 @@ function renderAdminAnalytics() {
   $("#analyticsScheduledLeads").textContent = scheduled;
   $("#analyticsBoughtLeads").textContent = bought;
   $("#analyticsConversionRate").textContent = formatPercent(bought, total);
+  $("#adminTotalLeads").textContent = total;
+  $("#adminScheduledCount").textContent = scheduled;
+  $("#adminSalesCount").textContent = bought;
+  $("#adminConversionRate").textContent = formatPercent(bought, total);
 
   analyticsSections.forEach((section) => {
     renderAnalyticsCategoryCards(section, filtered);
@@ -6293,6 +6791,45 @@ function renderAdminAnalytics() {
   renderAnalyticsChartsPanel();
   syncAnalyticsViewMode();
   updateAiContextLabel(filtered);
+}
+
+function analyticsFilterSnapshot() {
+  const mode = $('[data-analytics-date-mode].is-active')?.dataset.analyticsDateMode || "single";
+  const parameters = [
+    analyticsChannelFilter,
+    analyticsCampaignFilter,
+    analyticsConclusionFilter,
+    analyticsLifecycleFilter,
+    analyticsQualifiedFilter,
+    analyticsVisitedFilter,
+    analyticsScheduledFilter,
+    analyticsBoughtFilter,
+    analyticsOwnerFilter,
+    ...analyticsCustomFilters.querySelectorAll("[data-custom-filter]"),
+  ].filter((control) => Boolean(control.value));
+  const dateLabel = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? value.split("-").reverse().join("/")
+    : value;
+  const hasDate = mode === "range"
+    ? Boolean(analyticsStartDate.value || analyticsEndDate.value)
+    : Boolean(analyticsSingleDate.value);
+  const periodLabel = mode === "range" && hasDate
+    ? `${analyticsStartDate.value ? dateLabel(analyticsStartDate.value) : "Desde o início"} – ${analyticsEndDate.value ? dateLabel(analyticsEndDate.value) : "até hoje"}`
+    : hasDate ? dateLabel(analyticsSingleDate.value) : "Todo o período";
+  const parameterLabels = parameters.map((control) => getSelectedOptionText(control)).filter(Boolean);
+  const summary = [periodLabel, ...parameterLabels.slice(0, 2)];
+  if (parameterLabels.length > 2) summary.push(`+${parameterLabels.length - 2} filtro${parameterLabels.length === 3 ? "" : "s"}`);
+  return { count: parameters.length + (hasDate ? 1 : 0), summary: summary.join(" · ") };
+}
+
+function renderAnalyticsFilterSummary() {
+  const snapshot = analyticsFilterSnapshot();
+  if (analyticsFilterSummary) analyticsFilterSummary.textContent = snapshot.summary;
+  if (analyticsActiveFilterCount) {
+    analyticsActiveFilterCount.textContent = String(snapshot.count);
+    analyticsActiveFilterCount.hidden = snapshot.count === 0;
+  }
+  if (analyticsClearFiltersButton) analyticsClearFiltersButton.disabled = snapshot.count === 0;
 }
 
 
@@ -6316,7 +6853,7 @@ async function forceApplyAnalyticsFilters() {
     return;
   }
 
-  const mode = $(".segment-button.is-active")?.dataset.analyticsDateMode || "single";
+  const mode = $("[data-analytics-date-mode].is-active")?.dataset.analyticsDateMode || "single";
   if (
     mode === "range" &&
     analyticsStartDate.value &&
@@ -6349,6 +6886,10 @@ async function forceApplyAnalyticsFilters() {
     const resultLabel = total === 1 ? "1 lead encontrado" : `${total} leads encontrados`;
     analyticsFilterStatus.textContent = `Filtros aplicados · ${resultLabel}`;
     analyticsFilterStatus.classList.add("is-success");
+    if (isMobileManagementViewport() && analyticsFilterDisclosure) {
+      analyticsFilterDisclosure.open = false;
+      analyticsFilterDisclosure.querySelector("summary")?.focus({ preventScroll: true });
+    }
     showAppNotification(`Filtros aplicados: ${resultLabel}.`);
   } catch (error) {
     renderAdminAnalytics();
@@ -6911,7 +7452,7 @@ function getAnalyticsChartValueIndex(section, value) {
 function getAnalyticsSelectedDateRange(rows) {
   const extent = getLeadDateExtent(rows);
   const today = toLocalDateInput(new Date());
-  const mode = $(".segment-button.is-active")?.dataset.analyticsDateMode || "single";
+  const mode = $("[data-analytics-date-mode].is-active")?.dataset.analyticsDateMode || "single";
   let start = "";
   let end = "";
 
@@ -7144,6 +7685,12 @@ function handleAnalyticsChartClick(event) {
 }
 
 function handleAnalyticsClick(event) {
+  const ownerButton = event.target.closest("[data-analytics-owner]");
+  if (ownerButton) {
+    selectAnalyticsOwner(ownerButton.dataset.analyticsOwner);
+    return;
+  }
+
   const expandButton = event.target.closest("[data-analytics-expand-section]");
   if (expandButton) {
     const sectionId = expandButton.dataset.analyticsExpandSection;
@@ -9014,7 +9561,7 @@ function buildAiDailySeries(rows) {
 }
 
 function buildAnalyticsFilterSnapshot() {
-  const mode = $(".segment-button.is-active")?.dataset.analyticsDateMode || "single";
+  const mode = $("[data-analytics-date-mode].is-active")?.dataset.analyticsDateMode || "single";
   return {
     loja: getSelectedOptionText(analyticsStoreFilter),
     canal: getSelectedOptionText(analyticsChannelFilter),
@@ -9025,6 +9572,7 @@ function buildAnalyticsFilterSnapshot() {
     visita: getSelectedOptionText(analyticsVisitedFilter),
     agendamento: getSelectedOptionText(analyticsScheduledFilter),
     compra: getSelectedOptionText(analyticsBoughtFilter),
+    responsavel: getSelectedOptionText(analyticsOwnerFilter),
     campo_data: "data_do_contato",
     data: mode === "single"
       ? { modo: "data_especifica", dia: analyticsSingleDate.value || null }
@@ -9588,9 +10136,12 @@ function getVisibleStoreLeads() {
   return leads.filter((lead) => lead.storeId === store.id);
 }
 
-function getAnalyticsBaseLeads() {
+function getAnalyticsBaseLeads({ ignoreOwner = false } = {}) {
   if (!selectedAnalyticsStoreId) return [];
   let result = getDashboardLeads().filter((lead) => lead.storeId === selectedAnalyticsStoreId);
+  if (!ignoreOwner && analyticsOwnerFilter.value) {
+    result = result.filter((lead) => analyticsOwnerFilterValue(lead) === analyticsOwnerFilter.value);
+  }
   if (analyticsChannelFilter.value) {
     result = result.filter((lead) => lead.channel === analyticsChannelFilter.value);
   }
@@ -9623,7 +10174,7 @@ function getAnalyticsBaseLeads() {
   return result;
 }
 
-function clearAnalyticsFilters() {
+function clearAnalyticsFilters({ defaultMonth = false } = {}) {
   [
     analyticsChannelFilter,
     analyticsCampaignFilter,
@@ -9633,6 +10184,7 @@ function clearAnalyticsFilters() {
     analyticsVisitedFilter,
     analyticsScheduledFilter,
     analyticsBoughtFilter,
+    analyticsOwnerFilter,
     analyticsSingleDate,
     analyticsStartDate,
     analyticsEndDate,
@@ -9642,11 +10194,22 @@ function clearAnalyticsFilters() {
   analyticsCustomFilters.querySelectorAll("[data-custom-filter]").forEach((element) => {
     element.value = "";
   });
+  if (defaultMonth) {
+    const range = getLeadPeriodDateRange("currentMonth");
+    analyticsStartDate.value = range.start;
+    analyticsEndDate.value = range.end;
+    analyticsDateModeButtons.forEach((button) => {
+      button.classList.toggle("is-active", button.dataset.analyticsDateMode === "range");
+    });
+    analyticsSingleDateField.hidden = true;
+    analyticsRangeDateFields.forEach((field) => { field.hidden = false; });
+    analyticsQuickRangeField.hidden = false;
+  }
 }
 
-function getAnalyticsLeads() {
-  let result = getAnalyticsBaseLeads();
-  const mode = $(".segment-button.is-active")?.dataset.analyticsDateMode || "single";
+function getAnalyticsLeads({ ignoreOwner = false } = {}) {
+  let result = getAnalyticsBaseLeads({ ignoreOwner });
+  const mode = $("[data-analytics-date-mode].is-active")?.dataset.analyticsDateMode || "single";
   if (mode === "single" && analyticsSingleDate.value) {
     result = result.filter((lead) => getLeadDateValue(lead) === analyticsSingleDate.value);
   }
@@ -9678,7 +10241,7 @@ function setAnalyticsDateMode(mode) {
 }
 
 function setAnalyticsQuickRange(range) {
-  const mode = $(".segment-button.is-active")?.dataset.analyticsDateMode || "single";
+  const mode = $("[data-analytics-date-mode].is-active")?.dataset.analyticsDateMode || "single";
   if (mode !== "range") return;
   const today = new Date();
   const start = new Date(today);
@@ -9689,8 +10252,8 @@ function setAnalyticsQuickRange(range) {
     renderAdminAnalytics();
     return;
   }
-  if (range === "month") start.setMonth(today.getMonth() - 1);
-  if (range === "year") start.setFullYear(today.getFullYear() - 1);
+  if (range === "month") start.setDate(1);
+  if (range === "year") start.setMonth(0, 1);
   analyticsStartDate.value = toLocalDateInput(start);
   analyticsEndDate.value = toLocalDateInput(today);
   renderAdminAnalytics();

@@ -3427,8 +3427,10 @@
     const linkedLead = activeRecords.filter((record) => record.linkedLead?.linked).length;
     const linkedProspection = activeRecords.filter((record) => record.linkedProspection?.linked).length;
     const linked = activeRecords.filter((record) => record.linkedLead?.linked || record.linkedProspection?.linked).length;
-    const revenue = purchases.reduce((sum, record) => sum + record.purchaseValue, 0);
-    const serviceValue = activeRecords.reduce((sum, record) => sum + record.serviceValue, 0);
+    const revenueCents = purchases.reduce((sum, record) => sum + Math.round(normalizeMoney(record.purchaseValue) * 100), 0);
+    const serviceValueCents = activeRecords.reduce((sum, record) => sum + Math.round(normalizeMoney(record.serviceValue) * 100), 0);
+    const revenue = revenueCents / 100;
+    const serviceValue = serviceValueCents / 100;
     return {
       total: activeRecords.length,
       budgets: budgets.length,
@@ -3437,9 +3439,9 @@
       conversion: activeRecords.length ? Math.round((purchases.length / activeRecords.length) * 1000) / 10 : 0,
       attendanceConversion: activeRecords.length ? Math.round((purchases.length / activeRecords.length) * 1000) / 10 : 0,
       revenue,
-      ticket: purchases.length ? revenue / purchases.length : 0,
+      ticket: purchases.length ? Math.round(revenueCents / purchases.length) / 100 : 0,
       serviceValue,
-      averageServiceValue: activeRecords.length ? serviceValue / activeRecords.length : 0,
+      averageServiceValue: activeRecords.length ? Math.round(serviceValueCents / activeRecords.length) / 100 : 0,
       linked,
       linkedLead,
       linkedProspection,
@@ -3456,6 +3458,8 @@
     const payload = unwrapPayload(raw);
     const source = payload.metrics && typeof payload.metrics === "object" ? payload.metrics : {};
     const number = (...keys) => normalizeMoney(firstDefined(...keys.map((key) => source[key]), 0));
+    const hasNumber = (...keys) => keys.some((key) => source[key] !== null && source[key] !== undefined
+      && String(source[key]).trim() !== "" && Number.isFinite(Number(source[key])));
     const metrics = {
       total: number("total"),
       budgets: number("budgets"),
@@ -3476,6 +3480,23 @@
       unmatched: number("unmatched"),
       ambiguous: number("ambiguous"),
     };
+    metrics.financialAvailable = {
+      revenue: hasNumber("revenue"),
+      serviceValue: hasNumber("service_value", "serviceValue"),
+      ticket: hasNumber("ticket"),
+      averageServiceValue: hasNumber("average_service_value", "averageServiceValue"),
+    };
+    // A lista de detalhe é paginada. Valores ausentes nunca podem virar um
+    // total calculado só sobre essa amostra. Médias podem ser derivadas apenas
+    // dos agregados completos retornados pela mesma RPC e pelo mesmo recorte.
+    if (!metrics.financialAvailable.ticket && metrics.financialAvailable.revenue && hasNumber("purchases")) {
+      metrics.ticket = metrics.purchases ? Math.round(Math.round(metrics.revenue * 100) / metrics.purchases) / 100 : 0;
+      metrics.financialAvailable.ticket = true;
+    }
+    if (!metrics.financialAvailable.averageServiceValue && metrics.financialAvailable.serviceValue && hasNumber("total")) {
+      metrics.averageServiceValue = metrics.total ? Math.round(Math.round(metrics.serviceValue * 100) / metrics.total) / 100 : 0;
+      metrics.financialAvailable.averageServiceValue = true;
+    }
     const professionalRows = Array.isArray(payload.professionals) ? payload.professionals : [];
     const professionals = professionalRows.map((item) => ({
       id: String(firstDefined(item.professional_id, item.professionalId, "")),
@@ -3506,9 +3527,8 @@
       { label: "Taxa de conversão", value: formatAnalysisPercent(metrics.attendanceConversion), icon: "fa-arrow-trend-up", tone: "mint" },
       { label: "Orçamentos", value: metrics.budgets, icon: "fa-file-invoice-dollar", tone: "sage" },
       { label: "Outros", value: metrics.other, icon: "fa-ellipsis", tone: "teal" },
-      { label: "Faturamento", value: formatCurrency(metrics.revenue), icon: "fa-chart-line", tone: "emerald" },
     ];
-    return `<section class="attendance-analysis-kpis" data-attendance-analysis-kpis aria-label="Indicadores da análise">${cards.map((card) => `<article class="attendance-analysis-kpi is-${card.tone}"><span><i class="fa-solid ${card.icon}" aria-hidden="true"></i></span><div><small>${card.label}</small><strong>${escapeHtml(card.value)}</strong></div></article>`).join("")}</section>`;
+    return `<section class="attendance-analysis-kpis attendance-analysis-kpis--activity" data-attendance-analysis-kpis aria-label="Indicadores da análise">${cards.map((card) => `<article class="attendance-analysis-kpi is-${card.tone}"><span><i class="fa-solid ${card.icon}" aria-hidden="true"></i></span><div><small>${card.label}</small><strong>${escapeHtml(card.value)}</strong></div></article>`).join("")}</section>`;
   }
 
   function embeddedAttendanceOutcomeMarkup(metrics) {
@@ -3521,24 +3541,39 @@
     return `<article class="attendance-analysis-card" data-attendance-analysis-outcomes><header><div><p class="attendance-eyebrow">Resultado</p><h3>Destino dos atendimentos</h3></div><span>${formatAnalysisPercent(metrics.attendanceConversion)} em compra</span></header><div class="attendance-analysis-funnel">${stages.map((stage) => { const width = stage.label === "Atendimentos" ? 100 : metrics.total ? Math.round((stage.value / metrics.total) * 100) : 0; return `<div class="attendance-funnel-row is-${stage.tone}"><span><i class="fa-solid ${stage.icon}" aria-hidden="true"></i>${stage.label}</span><div><i style="width:${Math.max(width, stage.value ? 5 : 0)}%"></i></div><strong>${stage.value}<small>${stage.label === "Atendimentos" ? "base" : `${width}%`}</small></strong></div>`; }).join("")}</div></article>`;
   }
 
-  function embeddedAttendanceFinanceMarkup(metrics) {
-    const rows = [
-      ["Faturamento em compras", formatCurrency(metrics.revenue), "fa-sack-dollar"],
-      ["Ticket médio", formatCurrency(metrics.ticket), "fa-receipt"],
-      ["Valor dos atendimentos", formatCurrency(metrics.serviceValue), "fa-wallet"],
-      ["Média por atendimento", formatCurrency(metrics.averageServiceValue), "fa-chart-simple"],
-    ];
-    return `<article class="attendance-analysis-card attendance-analysis-finance" data-attendance-analysis-finance><header><div><p class="attendance-eyebrow">Financeiro</p><h3>Receita e valor gerado</h3></div><span>Valores informados</span></header><div class="attendance-finance-grid">${rows.map(([label, value, icon], index) => `<div class="${index === 0 ? "is-featured" : ""}"><span><i class="fa-solid ${icon}" aria-hidden="true"></i>${label}</span><strong>${escapeHtml(value)}</strong></div>`).join("")}</div></article>`;
+  function embeddedAttendanceFinancialValue(metrics, key) {
+    return metrics.financialAvailable?.[key] === false ? "—" : formatCurrency(metrics[key]);
   }
 
-  function renderEmbeddedAttendanceProfessionals(rows) {
+  function embeddedAttendanceFinanceMarkup(metrics, analysisState) {
+    const selectedName = analysisState?.filters?.professional;
+    const professionalLabel = selectedName && selectedName !== "all" ? `Financeiro de ${selectedName}` : "Financeiro da equipe";
+    const range = analysisState ? embeddedAttendanceRange(analysisState).label : "Mesmo período e filtros da análise";
+    const cards = [
+      { key: "revenue", label: "Faturamento em compras", icon: "fa-sack-dollar", description: "Soma das compras do recorte" },
+      { key: "serviceValue", label: "Valor dos atendimentos", icon: "fa-wallet", description: "Valores informados nos atendimentos" },
+      { key: "averageServiceValue", label: "Média por atendimento", icon: "fa-chart-simple", description: metrics.total ? `Valor dos atendimentos ÷ ${metrics.total} atendimento${metrics.total === 1 ? "" : "s"}` : "Sem atendimentos no período" },
+      { key: "ticket", label: "Ticket médio", icon: "fa-receipt", description: metrics.purchases ? `Faturamento ÷ ${metrics.purchases} compra${metrics.purchases === 1 ? "" : "s"}` : "Sem compras no período" },
+    ];
+    return `<article class="attendance-analysis-card attendance-analysis-finance" data-attendance-analysis-finance><header><div><p class="attendance-eyebrow">Resultados financeiros</p><h3>${escapeHtml(professionalLabel)}</h3><p class="attendance-financial-scope">${escapeHtml(range)} · mesmos filtros da análise</p></div></header><div class="attendance-analysis-financial-kpis">${cards.map((card) => `<section class="attendance-financial-kpi is-${card.key}" data-attendance-financial="${card.key}" aria-label="${escapeHtml(card.label)}"><span><i class="fa-solid ${card.icon}" aria-hidden="true"></i>${card.label}</span><strong>${escapeHtml(embeddedAttendanceFinancialValue(metrics, card.key))}</strong><small>${metrics.financialAvailable?.[card.key] === false ? "Valor não informado pela análise" : escapeHtml(card.description)}</small></section>`).join("")}</div></article>`;
+  }
+
+  function renderEmbeddedAttendanceProfessionals(rows, analysisState) {
     if (!rows.length) return `<div class="attendance-analysis-empty"><i class="fa-solid fa-user-tie" aria-hidden="true"></i><strong>Sem profissionais neste recorte</strong><span>Ajuste os filtros para ampliar a leitura.</span></div>`;
     const maxTotal = Math.max(...rows.map((item) => item.total), 1);
-    return rows.map((item, index) => `<div class="attendance-professional-row"><b>${index + 1}</b><span class="attendance-professional-avatar">${escapeHtml(initials(item.name))}</span><div class="attendance-professional-copy"><strong>${escapeHtml(item.name)}</strong><span>${item.total} atendimento${item.total === 1 ? "" : "s"} · ${item.purchases} compra${item.purchases === 1 ? "" : "s"} · ${item.budgets} orçamento${item.budgets === 1 ? "" : "s"} · ${item.other} outro${item.other === 1 ? "" : "s"}</span><i><b style="width:${Math.max(Math.round((item.total / maxTotal) * 100), 5)}%"></b></i></div><div class="attendance-professional-result"><strong>${formatAnalysisPercent(item.attendanceConversion)}</strong><small>conversão</small><span>${escapeHtml(formatCurrency(item.revenue))}</span></div></div>`).join("");
+    return rows.map((item, index) => {
+      const selected = analysisState.professionalId
+        ? analysisState.professionalId === item.id
+        : analysisState.filters.professional === item.name;
+      return `<button class="attendance-professional-row${selected ? " is-selected" : ""}" type="button" data-attendance-analysis-professional="${escapeHtml(item.name)}" data-attendance-analysis-professional-id="${escapeHtml(item.id)}" aria-pressed="${String(selected)}" aria-label="${escapeHtml(`Analisar atendimentos de ${item.name}`)}"><b>${index + 1}</b><span class="attendance-professional-avatar" aria-hidden="true">${escapeHtml(initials(item.name))}</span><span class="attendance-professional-copy"><strong>${escapeHtml(item.name)}</strong><span>${item.total} atendimento${item.total === 1 ? "" : "s"} · ${item.purchases} compra${item.purchases === 1 ? "" : "s"} · ${item.budgets} orçamento${item.budgets === 1 ? "" : "s"} · ${item.other} outro${item.other === 1 ? "" : "s"}</span><i aria-hidden="true"><b style="width:${Math.max(Math.round((item.total / maxTotal) * 100), 5)}%"></b></i></span><span class="attendance-professional-result"><strong>${formatAnalysisPercent(item.attendanceConversion)}</strong><small>conversão</small><span>${escapeHtml(formatCurrency(item.revenue))}</span></span></button>`;
+    }).join("");
   }
 
-  function embeddedAttendanceProfessionalPanel(rows) {
-    return `<article class="attendance-analysis-card" data-attendance-analysis-professionals><header><div><p class="attendance-eyebrow">Equipe</p><h3>Conversão individual por vendedor</h3></div><span>${rows.length} vendedor${rows.length === 1 ? "" : "es"}</span></header><div class="attendance-professional-list">${renderEmbeddedAttendanceProfessionals(rows)}</div></article>`;
+  function embeddedAttendanceProfessionalPanel(analysisState) {
+    const rows = analysisState.professionals;
+    return `<article class="attendance-analysis-card" data-attendance-analysis-professionals><header><div><p class="attendance-eyebrow">Equipe</p><h3>Conversão por vendedor</h3><p class="attendance-analysis-card-hint">Selecione um vendedor para analisar seus resultados.</p></div>${analysisState.filters.professional !== "all"
+      ? `<button class="attendance-analysis-reset-professional" type="button" data-attendance-analysis-professional-clear>Todos os vendedores</button>`
+      : `<span>${rows.length} vendedor${rows.length === 1 ? "" : "es"}</span>`}</header><div class="attendance-professional-list">${renderEmbeddedAttendanceProfessionals(rows, analysisState)}</div></article>`;
   }
 
   function embeddedAttendanceDimensionsMarkup(metrics) {
@@ -3554,7 +3589,7 @@
   }
 
   function embeddedAttendanceFilterCount(analysisState) {
-    return Number(analysisState.period !== "30d") + Number(analysisState.filters.tag !== "all") + Number(analysisState.filters.professional !== "all") + Number(analysisState.filters.link !== "all");
+    return Number(Boolean(analysisState.filters.search.trim())) + Number(analysisState.filters.tag !== "all") + Number(analysisState.filters.professional !== "all") + Number(analysisState.filters.link !== "all");
   }
 
   function embeddedAttendanceFilterPanel(analysisState) {
@@ -3562,9 +3597,9 @@
       ...analysisState.professionalNames,
       ...analysisState.availableProfessionals.map((professional) => professional.name),
       ...analysisState.records.map((record) => record.professionalName),
+      analysisState.filters.professional === "all" ? "" : analysisState.filters.professional,
     ].filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
     return `<div id="attendanceAnalysisFilters" class="attendance-filter-panel attendance-analysis-filter-panel" ${analysisState.filtersOpen ? "" : "hidden"}>
-      <label><span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i>Dias analisados</span><select data-attendance-embedded-period aria-label="Período da análise"><option value="today" ${analysisState.period === "today" ? "selected" : ""}>Hoje</option><option value="yesterday" ${analysisState.period === "yesterday" ? "selected" : ""}>Ontem</option><option value="currentWeek" ${analysisState.period === "currentWeek" ? "selected" : ""}>Esta semana</option><option value="lastWeek" ${analysisState.period === "lastWeek" ? "selected" : ""}>Semana passada</option><option value="7d" ${analysisState.period === "7d" ? "selected" : ""}>Últimos 7 dias</option><option value="15d" ${analysisState.period === "15d" ? "selected" : ""}>Últimos 15 dias</option><option value="30d" ${analysisState.period === "30d" ? "selected" : ""}>Últimos 30 dias</option><option value="currentMonth" ${analysisState.period === "currentMonth" ? "selected" : ""}>Mês atual</option><option value="previousMonth" ${analysisState.period === "previousMonth" ? "selected" : ""}>Mês anterior</option><option value="custom" ${analysisState.period === "custom" ? "selected" : ""}>Escolher datas</option><option value="all" ${analysisState.period === "all" ? "selected" : ""}>Todo o período</option></select></label>
       <label class="attendance-analysis-date-input ${analysisState.period === "custom" ? "is-visible" : ""}"><span><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i>Data inicial</span><input type="date" data-attendance-analysis-date="start" value="${escapeHtml(analysisState.customStart)}" ${analysisState.period === "custom" ? "" : "disabled"} /></label>
       <label class="attendance-analysis-date-input ${analysisState.period === "custom" ? "is-visible" : ""}"><span><i class="fa-solid fa-calendar-check" aria-hidden="true"></i>Data final</span><input type="date" data-attendance-analysis-date="end" value="${escapeHtml(analysisState.customEnd)}" ${analysisState.period === "custom" ? "" : "disabled"} /></label>
       <label><span><i class="fa-solid fa-tags" aria-hidden="true"></i>Tipo de atendimento</span><select data-attendance-analysis-filter="tag"><option value="all">Todos os tipos</option>${Object.entries(TAGS).map(([value, tag]) => `<option value="${value}" ${analysisState.filters.tag === value ? "selected" : ""}>${tag.label}</option>`).join("")}</select></label>
@@ -3572,6 +3607,31 @@
       <label><span><i class="fa-solid fa-link" aria-hidden="true"></i>Origem vinculada</span><select data-attendance-analysis-filter="link"><option value="all">Todos os vínculos</option><option value="linked" ${analysisState.filters.link === "linked" ? "selected" : ""}>Lead ou Prospecção</option><option value="lead" ${analysisState.filters.link === "lead" ? "selected" : ""}>Somente Lead</option><option value="prospection" ${analysisState.filters.link === "prospection" ? "selected" : ""}>Somente Prospecção</option><option value="both" ${analysisState.filters.link === "both" ? "selected" : ""}>Lead e Prospecção</option><option value="standalone" ${analysisState.filters.link === "standalone" ? "selected" : ""}>Atendimento avulso</option><option value="review" ${analysisState.filters.link === "review" ? "selected" : ""}>Precisa revisar</option></select></label>
       <button class="attendance-clear-filters" type="button" data-attendance-analysis-clear><i class="fa-solid fa-rotate-left" aria-hidden="true"></i>Limpar filtros</button>
     </div>`;
+  }
+
+  function embeddedAttendanceControls(analysisState, range) {
+    const filterCount = embeddedAttendanceFilterCount(analysisState);
+    const periods = [["today", "Hoje"], ["yesterday", "Ontem"], ["currentWeek", "Esta semana"], ["lastWeek", "Semana passada"], ["7d", "Últimos 7 dias"], ["15d", "Últimos 15 dias"], ["30d", "Últimos 30 dias"], ["currentMonth", "Mês atual"], ["previousMonth", "Mês anterior"], ["currentYear", "Este ano"], ["custom", "Escolher datas"], ["all", "Todo o período"]];
+    const selectedProfessional = analysisState.filters.professional !== "all";
+    const dateLabel = range.startDate && range.endDate
+      ? `${formatShortDate(range.startDate)} a ${formatShortDate(range.endDate)}`
+      : range.label;
+    const scope = [selectedProfessional ? analysisState.filters.professional : "Todos os vendedores"];
+    if (analysisState.filters.tag !== "all") scope.push(TAGS[analysisState.filters.tag]?.label || analysisState.filters.tag);
+    const linkLabels = { linked: "Lead ou Prospecção", lead: "Somente Lead", prospection: "Somente Prospecção", both: "Lead e Prospecção", standalone: "Avulsos", review: "Revisar vínculo" };
+    if (analysisState.filters.link !== "all") scope.push(linkLabels[analysisState.filters.link] || analysisState.filters.link);
+    if (analysisState.filters.search.trim()) scope.push(`Busca: ${analysisState.filters.search.trim()}`);
+    return `<section class="attendance-analysis-controls" aria-label="Filtros da análise de atendimentos">
+      <div class="attendance-analysis-toolbar">
+        <label class="attendance-analysis-period"><span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i>Período</span><select data-attendance-embedded-period aria-label="Período da análise">${periods.map(([value, label]) => `<option value="${value}" ${analysisState.period === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+        <label class="attendance-search"><span class="attendance-sr-only">Buscar na análise</span><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-attendance-analysis-search value="${escapeHtml(analysisState.filters.search)}" placeholder="Cliente, telefone, CPF ou OS" aria-label="Buscar na análise de atendimentos" /></label>
+        <button class="attendance-filter-button${analysisState.filtersOpen || filterCount ? " is-active" : ""}" type="button" data-attendance-analysis-toggle aria-expanded="${String(analysisState.filtersOpen)}" aria-controls="attendanceAnalysisFilters"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Filtros</span><b data-attendance-analysis-filter-count ${filterCount ? "" : "hidden"}>${filterCount}</b></button>
+      </div>
+      ${embeddedAttendanceFilterPanel(analysisState)}
+      <div class="attendance-analysis-scope"><p role="status" aria-live="polite"><strong>${escapeHtml(dateLabel)}</strong><span>${escapeHtml(scope.join(" · "))}</span></p>${selectedProfessional
+        ? `<button class="attendance-analysis-selection" type="button" data-attendance-analysis-professional-clear aria-label="${escapeHtml(`Limpar filtro de ${analysisState.filters.professional} e ver todos os vendedores`)}"><i class="fa-solid fa-user-check" aria-hidden="true"></i><span>${escapeHtml(analysisState.filters.professional)}</span><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`
+        : ""}</div>
+    </section>`;
   }
 
   function embeddedAttendanceRecordList(analysisState, records) {
@@ -3585,15 +3645,17 @@
     const records = analysisState.records;
     const metrics = analysisState.metrics || embeddedAttendanceMetricData(records);
     const range = embeddedAttendanceRange(analysisState);
-    const filterCount = embeddedAttendanceFilterCount(analysisState);
     const sourceLabel = `${analysisState.detailTotal} atendimento${analysisState.detailTotal === 1 ? "" : "s"} no recorte`;
     analysisState.root.removeAttribute("aria-busy");
     analysisState.root.innerHTML = `<section class="attendance-analysis">
-      <header class="attendance-analysis-header"><div class="attendance-analysis-title"><span class="attendance-analysis-title-icon"><i class="fa-solid fa-chart-line" aria-hidden="true"></i></span><div><p class="attendance-eyebrow">Análise de Atendimentos</p><h2>${escapeHtml(analysisState.store.name)}</h2><span>${escapeHtml(range.label)} · ${escapeHtml(sourceLabel)}</span></div></div><div class="attendance-analysis-header-actions"><button class="attendance-export-button" type="button" data-attendance-analysis-export ${analysisState.exporting ? "disabled" : ""}><i class="fa-solid ${analysisState.exporting ? "fa-circle-notch fa-spin" : "fa-file-arrow-down"}" aria-hidden="true"></i><span>${analysisState.exporting ? "Preparando" : "Exportar relatório"}</span></button><button class="attendance-icon-button" type="button" data-attendance-embedded-refresh aria-label="Atualizar análise" title="Atualizar"><i class="fa-solid fa-arrow-rotate-right" aria-hidden="true"></i></button><span class="attendance-scope-badge"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>Dados desta loja</span></div></header>
+      <header class="attendance-analysis-header"><div class="attendance-analysis-title"><span class="attendance-analysis-title-icon"><i class="fa-solid fa-chart-line" aria-hidden="true"></i></span><div><p class="attendance-eyebrow">Análise de Atendimentos</p><h2>${escapeHtml(analysisState.store.name)}</h2><span>${escapeHtml(range.label)} · ${escapeHtml(sourceLabel)}</span></div></div><div class="attendance-analysis-header-actions"><button class="attendance-icon-button" type="button" data-attendance-embedded-refresh aria-label="Atualizar análise" title="Atualizar"><i class="fa-solid fa-arrow-rotate-right" aria-hidden="true"></i></button><span class="attendance-scope-badge"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>Dados desta loja</span></div></header>
+      ${embeddedAttendanceControls(analysisState, range)}
+      ${embeddedAttendanceFinanceMarkup(metrics, analysisState)}
       ${embeddedAttendanceMetricCards(metrics)}
-      <div class="attendance-analysis-grid attendance-analysis-grid--summary">${embeddedAttendanceOutcomeMarkup(metrics)}${embeddedAttendanceFinanceMarkup(metrics)}</div>
-      <div class="attendance-analysis-grid attendance-analysis-grid--detail">${embeddedAttendanceProfessionalPanel(analysisState.professionals)}${embeddedAttendanceDimensionsMarkup(metrics)}</div>
-      <article class="attendance-panel attendance-list-panel attendance-analysis-list-panel"><header class="attendance-list-header"><div class="attendance-list-heading"><p class="attendance-eyebrow">Detalhamento</p><h2>Atendimentos do período</h2><span data-attendance-analysis-count>${analysisState.detailTotal} resultado${analysisState.detailTotal === 1 ? "" : "s"} · exibindo até 20</span></div><div class="attendance-list-tools"><label class="attendance-search"><span class="attendance-sr-only">Buscar na análise</span><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-attendance-analysis-search value="${escapeHtml(analysisState.filters.search)}" placeholder="Nome, telefone, CPF, descrição ou OS" aria-label="Buscar na análise de atendimentos" /></label><button class="attendance-filter-button${analysisState.filtersOpen || filterCount ? " is-active" : ""}" type="button" data-attendance-analysis-toggle aria-expanded="${String(analysisState.filtersOpen)}" aria-controls="attendanceAnalysisFilters"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Filtros completos</span><b data-attendance-analysis-filter-count ${filterCount ? "" : "hidden"}>${filterCount}</b></button></div></header>${embeddedAttendanceFilterPanel(analysisState)}<div class="attendance-list-status" data-attendance-analysis-summary><span><i class="fa-solid fa-layer-group" aria-hidden="true"></i><b>${Math.min(records.length, 20)}</b> exibidos</span><small>${analysisState.detailTotal} no recorte · mais recentes primeiro</small></div><div class="attendance-record-list" data-attendance-analysis-list>${embeddedAttendanceRecordList(analysisState, records)}</div></article>
+      <div class="attendance-analysis-grid attendance-analysis-grid--summary attendance-analysis-grid--summary-single">${embeddedAttendanceOutcomeMarkup(metrics)}</div>
+      <div class="attendance-analysis-grid attendance-analysis-grid--detail">${embeddedAttendanceProfessionalPanel(analysisState)}${embeddedAttendanceDimensionsMarkup(metrics)}</div>
+      <article class="attendance-panel attendance-list-panel attendance-analysis-list-panel"><header class="attendance-list-header"><div class="attendance-list-heading"><p class="attendance-eyebrow">Detalhamento</p><h2>${analysisState.filters.professional === "all" ? "Atendimentos do período" : `Atendimentos de ${escapeHtml(analysisState.filters.professional)}`}</h2><span data-attendance-analysis-count>${analysisState.detailTotal} resultado${analysisState.detailTotal === 1 ? "" : "s"} · exibindo até 20</span></div></header><div class="attendance-list-status" data-attendance-analysis-summary><span><i class="fa-solid fa-layer-group" aria-hidden="true"></i><b>${Math.min(records.length, 20)}</b> exibidos</span><small>${analysisState.detailTotal} no recorte · mais recentes primeiro</small></div><div class="attendance-record-list" data-attendance-analysis-list>${embeddedAttendanceRecordList(analysisState, records)}</div></article>
+      <section class="attendance-analysis-export-section" aria-label="Exportar análise de atendimentos"><div><strong>Leve esta análise com você</strong><p>O relatório inclui o período e os filtros selecionados.</p></div><button class="attendance-export-button" type="button" data-attendance-analysis-export ${analysisState.exporting ? "disabled" : ""}><i class="fa-solid ${analysisState.exporting ? "fa-circle-notch fa-spin" : "fa-file-arrow-down"}" aria-hidden="true"></i><span>${analysisState.exporting ? "Preparando" : "Exportar relatório"}</span></button></section>
     </section>`;
   }
 
@@ -3609,6 +3671,9 @@
 
   function embeddedAnalysisRequestArgs(state) {
     const range = embeddedAttendanceRange(state);
+    if (state.period === "custom" && (!parseIsoDateParts(range.startDate) || !parseIsoDateParts(range.endDate))) {
+      throw new Error("Informe as datas inicial e final válidas antes de atualizar ou exportar a análise.");
+    }
     if (range.startDate && range.endDate && range.startDate > range.endDate) {
       throw new Error("A data inicial não pode ser posterior à data final.");
     }
@@ -3616,16 +3681,18 @@
       p_store_id: state.storeId,
       p_search: String(state.filters.search || "").trim() || null,
       p_tag: state.filters.tag === "all" ? null : state.filters.tag,
-      p_professional_id: null,
-      p_professional_name: state.filters.professional === "all" ? null : state.filters.professional,
+      p_professional_id: state.filters.professional === "all" ? null : state.professionalId || null,
+      p_professional_name: state.filters.professional === "all" || state.professionalId ? null : state.filters.professional,
       p_link_status: state.filters.link === "all" ? null : state.filters.link === "linked" ? "matched" : state.filters.link,
       p_start_date: range.startDate,
       p_end_date: range.endDate,
     };
   }
 
-  async function fetchEmbeddedAttendanceRecords(state, requestGeneration, { maxRecords = EMBEDDED_ANALYSIS_PAGE_SIZE } = {}) {
-    const requestArgs = embeddedAnalysisRequestArgs(state);
+  async function fetchEmbeddedAttendanceRecords(state, requestGeneration, {
+    maxRecords = EMBEDDED_ANALYSIS_PAGE_SIZE,
+    requestArgs = embeddedAnalysisRequestArgs(state),
+  } = {}) {
     const records = [];
     let offset = 0;
     let total = 0;
@@ -3662,6 +3729,16 @@
   }
 
   async function loadEmbeddedAttendanceAnalysis(state) {
+    let requestArgs;
+    try {
+      requestArgs = embeddedAnalysisRequestArgs(state);
+    } catch (error) {
+      state.loading = false;
+      state.root.removeAttribute("aria-busy");
+      state.root.querySelector(".attendance-analysis")?.classList.remove("is-refreshing");
+      state.bridge?.notify?.(readableError(error), "warning");
+      return;
+    }
     if (state.searchTimer) {
       global.clearTimeout(state.searchTimer);
       state.searchTimer = 0;
@@ -3687,8 +3764,8 @@
         state.accessVerified = true;
       }
       const [page, analysisRaw] = await Promise.all([
-        fetchEmbeddedAttendanceRecords(state, requestGeneration),
-        state.bridge.rpc(DEFAULT_RPC.analysis, embeddedAnalysisRequestArgs(state)),
+        fetchEmbeddedAttendanceRecords(state, requestGeneration, { requestArgs }),
+        state.bridge.rpc(DEFAULT_RPC.analysis, requestArgs),
       ]);
       if (!page || state.destroyed || requestGeneration !== state.generation) return;
       const analysisPayload = unwrapPayload(analysisRaw);
@@ -3700,6 +3777,7 @@
       state.truncated = page.truncated;
       state.metrics = analysis.metrics;
       state.professionals = analysis.professionals;
+      state.appliedRequestKey = JSON.stringify(requestArgs);
       state.professionalNames = [...new Set([
         ...state.professionalNames,
         ...analysis.professionals.map((professional) => professional.name),
@@ -3754,8 +3832,10 @@
       ["Clientes únicos", metrics.uniqueCustomers],
       ["Orçamentos", metrics.budgets],
       ["Outros", metrics.other],
-      ["Faturamento", formatCurrency(metrics.revenue)],
-      ["Ticket médio", formatCurrency(metrics.ticket)],
+      ["Faturamento", embeddedAttendanceFinancialValue(metrics, "revenue")],
+      ["Valor dos atendimentos", embeddedAttendanceFinancialValue(metrics, "serviceValue")],
+      ["Média por atendimento", embeddedAttendanceFinancialValue(metrics, "averageServiceValue")],
+      ["Ticket médio", embeddedAttendanceFinancialValue(metrics, "ticket")],
       [],
       ["DESEMPENHO POR VENDEDOR"],
       ["Vendedor", "Atendimentos", "Compras", "Conversão", "Orçamentos", "Outros", "Clientes únicos", "Faturamento", "Ticket médio"],
@@ -3783,6 +3863,21 @@
 
   async function exportEmbeddedAttendanceReport(state) {
     if (state.exporting) return;
+    if (state.searchTimer || state.loading) {
+      state.bridge?.notify?.("Aguarde a atualização da análise antes de exportar o relatório.", "warning");
+      return;
+    }
+    let requestArgs;
+    try {
+      requestArgs = embeddedAnalysisRequestArgs(state);
+    } catch (error) {
+      state.bridge?.notify?.(readableError(error), "warning");
+      return;
+    }
+    if (JSON.stringify(requestArgs) !== state.appliedRequestKey) {
+      state.bridge?.notify?.("Atualize a análise com os filtros selecionados antes de exportar o relatório.", "warning");
+      return;
+    }
     state.exporting = true;
     const button = state.root.querySelector("[data-attendance-analysis-export]");
     if (button) {
@@ -3790,7 +3885,7 @@
       button.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><span>Preparando</span>';
     }
     try {
-      const page = await fetchEmbeddedAttendanceRecords(state, state.generation, { maxRecords: EMBEDDED_EXPORT_MAX_RECORDS });
+      const page = await fetchEmbeddedAttendanceRecords(state, state.generation, { maxRecords: EMBEDDED_EXPORT_MAX_RECORDS, requestArgs });
       if (!page) return;
       const csv = buildEmbeddedAttendanceCsv(state, page.records);
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -3825,17 +3920,19 @@
     }
 
     const access = embeddedAttendanceStore(embeddedBridge, storeId);
-    const defaultRange = embeddedAttendanceRange({ period: "30d" });
+    const defaultRange = embeddedAttendanceRange({ period: "currentMonth" });
     const embeddedState = {
       root: mount,
       bridge: embeddedBridge,
       storeId: String(storeId || ""),
       store: access.store,
-      period: "30d",
+      period: "currentMonth",
+      professionalId: "",
       customStart: defaultRange.startDate,
       customEnd: defaultRange.endDate,
       records: [],
       metrics: null,
+      appliedRequestKey: "",
       professionals: [],
       availableProfessionals: [],
       professionalNames: [],
@@ -3878,6 +3975,26 @@
         await exportEmbeddedAttendanceReport(embeddedState);
         return;
       }
+      const professional = event.target.closest("[data-attendance-analysis-professional]");
+      if (professional) {
+        const name = String(professional.dataset.attendanceAnalysisProfessional || "");
+        const id = String(professional.dataset.attendanceAnalysisProfessionalId || "");
+        if (!name || (embeddedState.filters.professional === name && embeddedState.professionalId === id)) return;
+        embeddedState.filters.professional = name;
+        embeddedState.professionalId = id;
+        await loadEmbeddedAttendanceAnalysis(embeddedState);
+        if (!embeddedState.destroyed && embeddedState.professionalId === id && embeddedState.filters.professional === name) {
+          mount.querySelector("[data-attendance-analysis-professional-clear]")?.focus({ preventScroll: true });
+        }
+        return;
+      }
+      if (event.target.closest("[data-attendance-analysis-professional-clear]")) {
+        embeddedState.filters.professional = "all";
+        embeddedState.professionalId = "";
+        await loadEmbeddedAttendanceAnalysis(embeddedState);
+        mount.querySelector("[data-attendance-analysis-professional]")?.focus({ preventScroll: true });
+        return;
+      }
       const toggle = event.target.closest("[data-attendance-analysis-toggle]");
       if (toggle) {
         embeddedState.filtersOpen = !embeddedState.filtersOpen;
@@ -3889,7 +4006,8 @@
       }
       if (event.target.closest("[data-attendance-analysis-clear]")) {
         embeddedState.filters = { search: "", tag: "all", professional: "all", link: "all" };
-        embeddedState.period = "30d";
+        embeddedState.professionalId = "";
+        embeddedState.period = "currentMonth";
         const range = embeddedAttendanceRange(embeddedState);
         embeddedState.customStart = range.startDate;
         embeddedState.customEnd = range.endDate;
@@ -3901,32 +4019,53 @@
       const input = event.target.closest("[data-attendance-analysis-search]");
       if (!input || !mount.contains(input)) return;
       embeddedState.filters.search = input.value;
+      // Invalida respostas anteriores enquanto a busca aguarda o debounce:
+      // os indicadores nunca podem aparecer com um recorte já substituído.
+      embeddedState.generation += 1;
       if (embeddedState.searchTimer) global.clearTimeout(embeddedState.searchTimer);
-      embeddedState.searchTimer = global.setTimeout(() => {
+      embeddedState.searchTimer = global.setTimeout(async () => {
         embeddedState.searchTimer = 0;
-        loadEmbeddedAttendanceAnalysis(embeddedState);
+        const selectionStart = input.selectionStart;
+        const selectionEnd = input.selectionEnd;
+        const restoreFocus = global.document?.activeElement === input;
+        const requestGeneration = embeddedState.generation + 1;
+        await loadEmbeddedAttendanceAnalysis(embeddedState);
+        if (restoreFocus && !embeddedState.destroyed && requestGeneration === embeddedState.generation) {
+          const current = mount.querySelector("[data-attendance-analysis-search]");
+          current?.focus({ preventScroll: true });
+          if (selectionStart !== null && selectionEnd !== null) current?.setSelectionRange(selectionStart, selectionEnd);
+        }
       }, 420);
     };
-    embeddedState.onChange = (event) => {
+    embeddedState.onChange = async (event) => {
       const selector = event.target.closest("[data-attendance-embedded-period]");
       if (selector && mount.contains(selector)) {
         const period = selector.value;
-        if (!["today", "yesterday", "currentWeek", "lastWeek", "7d", "15d", "30d", "currentMonth", "previousMonth", "custom", "all"].includes(period)) return;
+        if (!["today", "yesterday", "currentWeek", "lastWeek", "7d", "15d", "30d", "currentMonth", "previousMonth", "currentYear", "custom", "all"].includes(period)) return;
         embeddedState.period = period;
-        embeddedState.filtersOpen = true;
         if (period === "custom") {
+          embeddedState.filtersOpen = true;
           renderEmbeddedAttendanceContent(embeddedState);
           mount.querySelector('[data-attendance-analysis-date="start"]')?.focus();
         }
-        loadEmbeddedAttendanceAnalysis(embeddedState);
+        await loadEmbeddedAttendanceAnalysis(embeddedState);
+        mount.querySelector(period === "custom" ? '[data-attendance-analysis-date="start"]' : "[data-attendance-embedded-period]")?.focus({ preventScroll: true });
         return;
       }
       const dateInput = event.target.closest("[data-attendance-analysis-date]");
       if (dateInput && mount.contains(dateInput)) {
+        embeddedState.generation += 1;
         if (dateInput.dataset.attendanceAnalysisDate === "start") embeddedState.customStart = dateInput.value;
         if (dateInput.dataset.attendanceAnalysisDate === "end") embeddedState.customEnd = dateInput.value;
         embeddedState.period = "custom";
-        if (embeddedState.customStart && embeddedState.customEnd) loadEmbeddedAttendanceAnalysis(embeddedState);
+        if (embeddedState.customStart && embeddedState.customEnd) {
+          await loadEmbeddedAttendanceAnalysis(embeddedState);
+          mount.querySelector(`[data-attendance-analysis-date="${dateInput.dataset.attendanceAnalysisDate}"]`)?.focus({ preventScroll: true });
+        } else {
+          embeddedState.loading = false;
+          mount.removeAttribute("aria-busy");
+          mount.querySelector(".attendance-analysis")?.classList.remove("is-refreshing");
+        }
         return;
       }
       const filter = event.target.closest("[data-attendance-analysis-filter]");
@@ -3934,7 +4073,9 @@
       const key = filter.dataset.attendanceAnalysisFilter;
       if (!key || !(key in embeddedState.filters)) return;
       embeddedState.filters[key] = filter.value;
-      loadEmbeddedAttendanceAnalysis(embeddedState);
+      if (key === "professional") embeddedState.professionalId = "";
+      await loadEmbeddedAttendanceAnalysis(embeddedState);
+      mount.querySelector(`[data-attendance-analysis-filter="${key}"]`)?.focus({ preventScroll: true });
     };
     mount.addEventListener("click", embeddedState.onClick);
     mount.addEventListener("input", embeddedState.onInput);
@@ -4659,6 +4800,13 @@
     if (coordinator) void coordinator.stop();
   }
 
+  function attendanceOperationIsVisible() {
+    const root = state.root;
+    return Boolean(state.active && root?.isConnected && !root.hidden)
+      && !root.closest?.("[hidden], .hidden")
+      && global.document?.visibilityState !== "hidden";
+  }
+
   function syncAttendanceRealtimeSubscription() {
     const realtimeBridge = state.bridge?.attendanceRealtime;
     const subscribe = realtimeBridge?.subscribe;
@@ -4687,7 +4835,7 @@
           await loadMorningWorkspace({ quiet: true });
         },
         isBusy: realtimeRefreshIsBusy,
-        isVisible: () => global.document?.visibilityState !== "hidden",
+        isVisible: attendanceOperationIsVisible,
         shouldDeferMorning: () => state.morningConfigOpen,
         onDeferredMorning: deferMorningRealtimeRefresh,
         notify,
@@ -4722,7 +4870,7 @@
   }
 
   function handleMorningDayResume() {
-    if (global.document?.visibilityState === "hidden") return;
+    if (!attendanceOperationIsVisible()) return;
     void syncAttendanceRealtimeSubscription().then(() => flushAttendanceRealtime());
     void refreshMorningForCurrentDay();
   }
@@ -6257,6 +6405,8 @@
       createAttendanceRealtimeCoordinator,
       embeddedAttendanceRange,
       embeddedAttendanceMetricData,
+      embeddedAttendanceFinanceMarkup,
+      normalizeEmbeddedAnalysis,
       focusAttendanceValidationError,
       formatDateTime,
       formatMoneyInput,
@@ -6289,6 +6439,7 @@
     resetSession,
     refreshContext,
     refresh,
+    resumeVisibleUpdates: handleMorningDayResume,
     renderFatalError,
     mount,
     getIntegrationContract,

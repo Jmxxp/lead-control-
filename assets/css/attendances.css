@@ -2157,6 +2157,132 @@ body.is-dark .attendance-analysis-kpi.is-sage,
   min-width: 185px;
 }
 
+.attendance-analysis-controls {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--att-line);
+  border-radius: 12px;
+  background: var(--att-panel);
+}
+
+.attendance-analysis-toolbar {
+  display: grid;
+  grid-template-columns: minmax(170px, 0.65fr) minmax(200px, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.attendance-analysis-period {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.attendance-analysis-period > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--att-muted);
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+
+.attendance-analysis-period select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--att-input-line);
+  border-radius: 10px;
+  background: var(--att-input-bg);
+  color: var(--att-input-ink);
+  color-scheme: light;
+  font-size: 0.75rem;
+  font-weight: 750;
+}
+
+.attendance-analysis-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 11px 16px;
+  border-top: 1px solid var(--att-line);
+  background: var(--att-panel-soft);
+}
+
+.attendance-analysis-scope p {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  gap: 3px;
+  color: var(--att-muted);
+  font-size: 0.69rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.attendance-analysis-scope strong {
+  color: var(--att-ink);
+  font-weight: 800;
+}
+
+.attendance-analysis-selection,
+.attendance-analysis-reset-professional {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 1px solid var(--att-line-strong);
+  border-radius: 9px;
+  background: var(--att-mint-soft);
+  color: var(--att-forest);
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-align: left;
+}
+
+.attendance-analysis-selection span {
+  overflow-wrap: anywhere;
+}
+
+.attendance-analysis-card-hint {
+  margin: 5px 0 0;
+  color: var(--att-muted);
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
+.attendance-analysis-export-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--att-line);
+  border-radius: 12px;
+  background: var(--att-panel-soft);
+}
+
+.attendance-analysis-export-section strong {
+  color: var(--att-ink);
+  font-size: 0.8rem;
+}
+
+.attendance-analysis-export-section p {
+  margin: 4px 0 0;
+  color: var(--att-muted);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
 .attendance-analysis-kpis {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -2342,6 +2468,20 @@ body.is-dark .attendance-analysis-kpi.is-sage,
   border: 1px solid color-mix(in srgb, var(--att-line) 78%, transparent);
   border-radius: 9px;
   background: var(--att-panel-soft);
+  width: 100%;
+  color: var(--att-ink);
+  text-align: left;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+button.attendance-professional-row:hover,
+.attendance-professional-row.is-selected {
+  border-color: var(--att-emerald);
+  background: var(--att-mint-soft);
+}
+
+.attendance-professional-row.is-selected {
+  box-shadow: inset 3px 0 0 var(--att-emerald);
 }
 
 .attendance-professional-row > b {
@@ -2514,6 +2654,10 @@ body.is-dark .attendance-analysis-kpi.is-sage,
 
 .attendance-analysis-list-panel .attendance-record-list {
   max-height: 740px;
+}
+
+.attendance-analysis-list-panel .attendance-list-header {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .attendance-record.is-compact {
@@ -5029,5 +5173,112 @@ body.is-dark .attendance-turn-label > span,
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Totais financeiros seguem o mesmo recorte dos indicadores e da equipe. */
+.attendance-analysis-finance .attendance-financial-scope {
+  margin: 5px 0 0;
+  color: var(--att-muted);
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.attendance-analysis-financial-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.attendance-financial-kpi {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 126px;
+  padding: 15px;
+  border: 1px solid var(--att-line);
+  border-radius: 10px;
+  background: var(--att-panel-muted);
+}
+
+.attendance-financial-kpi > span {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--att-muted);
+  font-size: 0.72rem;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+.attendance-financial-kpi > span > i {
+  flex: 0 0 16px;
+  padding-top: 2px;
+  color: var(--att-forest);
+  text-align: center;
+}
+
+.attendance-financial-kpi > strong {
+  color: var(--att-ink);
+  font-size: clamp(1.05rem, 1.7vw, 1.5rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.attendance-financial-kpi > small {
+  color: var(--att-muted);
+  font-size: 0.66rem;
+  line-height: 1.45;
+}
+
+.attendance-financial-kpi.is-revenue {
+  border-color: color-mix(in srgb, var(--att-forest) 25%, var(--att-line));
+  background: color-mix(in srgb, var(--att-forest) 6%, var(--att-panel));
+}
+
+.attendance-analysis-kpis.attendance-analysis-kpis--activity {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.attendance-analysis-grid.attendance-analysis-grid--summary-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 1100px) {
+  .attendance-analysis-financial-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .attendance-analysis-financial-kpis {
+    gap: 8px;
+  }
+
+  .attendance-financial-kpi {
+    min-height: 118px;
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .attendance-financial-kpi > span {
+    gap: 5px;
+    font-size: 0.69rem;
+  }
+
+  .attendance-financial-kpi > strong {
+    font-size: clamp(0.94rem, 3.5vw, 1.25rem);
+  }
+
+  .attendance-analysis-kpis.attendance-analysis-kpis--activity {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .attendance-analysis-kpis--activity > .attendance-analysis-kpi:last-child {
+    grid-column: 1 / -1;
   }
 }
