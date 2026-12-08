@@ -38,6 +38,7 @@ test("ordem global de estilos e scripts permanece estável", () => {
   ];
   const orderedScripts = [
     'src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.115.0',
+    'src="assets/js/push-recovery-store.js',
     'src="assets/js/pwa-notifications.js',
     'src="assets/js/app.js',
     'src="assets/js/prospections.js',

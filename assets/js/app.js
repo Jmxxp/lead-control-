@@ -1063,6 +1063,10 @@ function initializePushNotificationClient() {
   }
 
   pushNotificationClient = pushApi.createClient({
+    renewal: {
+      url: `${SUPABASE_URL}/rest/v1/rpc/lc_renew_push_subscription_v1`,
+      publicKey: SUPABASE_ANON_KEY,
+    },
     getPublicKey: async () => firstRow(await authenticatedRpc(PUSH_PUBLIC_KEY_RPC)),
     registerSubscription: async (subscription, device) => authenticatedRpc(PUSH_REGISTER_SUBSCRIPTION_RPC, {
       p_subscription: { ...subscription, device },
@@ -1085,9 +1089,9 @@ async function syncPushNotificationsForCurrentProfile() {
 
   pushNotificationButton.hidden = false;
   if (currentProfile.role === "technician" && pushNotificationClient) {
-    await pushNotificationClient.activateSession(currentProfile.id);
+    await pushNotificationClient.activateSession(currentProfile.id, { accountId: currentProfile.id });
   } else {
-    pushNotificationClient?.deactivateSession();
+    await pushNotificationClient?.deactivateSession({ accountId: currentProfile.id });
     renderPushNotificationState(pushNotificationClient?.getState?.() || pushNotificationState);
   }
 }
@@ -1105,7 +1109,7 @@ function getPushNotificationPresentation(state) {
     return {
       icon: "fa-circle-check",
       title: "Este aparelho está conectado",
-      text: "Os relatórios habilitados podem chegar mesmo com o app fechado.",
+      text: "Os relatórios habilitados chegam no horário definido, mesmo com o app fechado. A conexão deste aparelho é verificada automaticamente.",
       action: "Desativar neste aparelho",
     };
   }
@@ -1156,7 +1160,9 @@ function hasEnabledDailyReportSetting() {
 function syncPushNotificationButtonState() {
   if (!pushNotificationButton) return;
   const isAgency = currentProfile?.role === "technician";
-  const isActive = isAgency ? Boolean(pushNotificationState.subscribed) : hasEnabledDailyReportSetting();
+  const isActive = isAgency
+    ? pushNotificationState.phase === "subscribed" && Boolean(pushNotificationState.subscribed)
+    : hasEnabledDailyReportSetting();
   const visualState = isAgency
     ? isActive ? "subscribed" : pushNotificationState.phase || "idle"
     : isActive ? "subscribed" : "idle";

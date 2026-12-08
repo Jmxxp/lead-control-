@@ -6883,6 +6883,7 @@ body.is-keyboard-navigation .ai-chat-form textarea:focus {
 
 .pwa-notification-dialog {
   position: relative;
+  color: var(--ink);
   width: min(780px, 100%);
   gap: 18px;
   overflow: hidden auto;
@@ -6946,6 +6947,7 @@ body.is-keyboard-navigation .ai-chat-form textarea:focus {
 
 .pwa-notification-header h2 {
   margin: 0;
+  color: var(--ink);
   font-size: 1.18rem;
   letter-spacing: -0.025em;
 }
@@ -6957,6 +6959,11 @@ body.is-keyboard-navigation .ai-chat-form textarea:focus {
   height: 42px;
   min-height: 42px;
   padding: 0;
+}
+
+#pushNotificationModal .ghost-button {
+  color: var(--ink);
+  background: var(--surface);
 }
 
 .pwa-notification-status {

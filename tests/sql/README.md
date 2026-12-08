@@ -22,6 +22,13 @@ revertidas pelo `ROLLBACK` final.
 Novos testes de banco devem permanecer nesta pasta; migrations pertencem somente
 a `supabase/migrations/`.
 
+`push-subscription-recovery.sql` valida renovação após HTTP 410, credenciais
+restritas ao aparelho, expiração da sessão, permissões, desativação explícita e
+troca de conta. `push-daily-queue.sql` confere fuso, dias sem vendas, domingos,
+recuperação de fila, limite de tentativas e isolamento entre destinatários.
+Execute em ambiente local ou staging isolado; usam fixtures sintéticas com
+`ROLLBACK` e não enviam notificações reais.
+
 `prospections-required-professional.sql` valida o responsável obrigatório em
 cadastros, alterações, importações e vínculos com Atendimentos; também confere
 arquivamento, preservação dos bônus, cancelamento e exclusão completa da loja.

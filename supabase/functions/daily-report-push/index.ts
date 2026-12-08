@@ -29,6 +29,55 @@ type DeliveryResult = {
   error: string | null;
 };
 
+type CompletedDelivery = DeliveryResult & { completed: boolean };
+type PushOptions = {
+  TTL: number;
+  urgency: "normal";
+  contentEncoding: "aes128gcm" | "aesgcm";
+  timeout: number;
+};
+type WorkerDependencies = {
+  getEnv: (name: string) => string | undefined;
+  fetch: typeof fetch;
+  setVapidDetails: (
+    subject: string,
+    publicKey: string,
+    privateKey: string,
+  ) => void;
+  sendNotification: (
+    subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
+    payload: string,
+    options: PushOptions,
+  ) => Promise<{ statusCode?: number }>;
+  logError: (message: string) => void;
+  rpcTimeoutMs: number;
+};
+
+const PUSH_TIMEOUT_MS = 10_000;
+const RPC_TIMEOUT_MS = 8_000;
+const CLAIM_LIMIT = 20;
+const SEND_CONCURRENCY = 5;
+
+function deliveryFailure(error: unknown): DeliveryResult {
+  const rawStatus = (error as { statusCode?: unknown })?.statusCode ??
+    (error as { status?: unknown })?.status;
+  const statusValue = Number(rawStatus);
+  const status = Number.isInteger(statusValue) && statusValue >= 100 &&
+      statusValue <= 599
+    ? statusValue
+    : null;
+  // Authentication, rate limits and network failures do not expire a device.
+  const permanent = status === 404 || status === 410;
+  return {
+    succeeded: false,
+    permanent,
+    status,
+    error: permanent
+      ? "A assinatura do aparelho expirou ou foi removida."
+      : "O provedor Web Push recusou temporariamente o envio.",
+  };
+}
+
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -91,7 +140,10 @@ function pluralizeProspections(value: number) {
 
 function buildNotification(delivery: Delivery) {
   const report = delivery.payload || ({} as Delivery["payload"]);
-  const prospections = Math.max(0, Math.trunc(asSafeNumber(report.prospections)));
+  const prospections = Math.max(
+    0,
+    Math.trunc(asSafeNumber(report.prospections)),
+  );
   const storeName = String(report.store_name || "Loja").trim() || "Loja";
   const reportDate = String(report.report_date || "");
 
@@ -117,34 +169,45 @@ async function serviceRpc<T>(
   serviceRoleKey: string,
   functionName: string,
   args: Record<string, unknown>,
+  dependencies: Pick<WorkerDependencies, "fetch" | "rpcTimeoutMs">,
 ): Promise<T> {
-  const response = await fetch(
-    `${baseUrl.replace(/\/$/, "")}/rest/v1/rpc/${functionName}`,
-    {
-      method: "POST",
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(args),
-    },
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    dependencies.rpcTimeoutMs,
   );
+  try {
+    const response = await dependencies.fetch(
+      `${baseUrl.replace(/\/$/, "")}/rest/v1/rpc/${functionName}`,
+      {
+        method: "POST",
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(args),
+        signal: controller.signal,
+      },
+    );
 
-  const rawBody = await response.text();
-  if (!response.ok) {
-    let message = `RPC ${functionName} falhou (${response.status}).`;
-    try {
-      const parsed = JSON.parse(rawBody);
-      message = String(parsed?.message || parsed?.hint || message);
-    } catch {
-      // Nao inclui resposta arbitraria do servidor nos logs.
+    const rawBody = await response.text();
+    if (!response.ok) {
+      let message = `RPC ${functionName} falhou (${response.status}).`;
+      try {
+        const parsed = JSON.parse(rawBody);
+        message = String(parsed?.message || parsed?.hint || message);
+      } catch {
+        // Nao inclui resposta arbitraria do servidor nos logs.
+      }
+      throw new Error(message);
     }
-    throw new Error(message);
-  }
 
-  return (rawBody ? JSON.parse(rawBody) : null) as T;
+    return (rawBody ? JSON.parse(rawBody) : null) as T;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function completeDelivery(
@@ -152,8 +215,9 @@ async function completeDelivery(
   serviceRoleKey: string,
   deliveryId: string,
   result: DeliveryResult,
+  dependencies: WorkerDependencies,
 ) {
-  await serviceRpc<boolean>(
+  return await serviceRpc<boolean>(
     baseUrl,
     serviceRoleKey,
     "lc_complete_daily_report_delivery_v1",
@@ -164,6 +228,7 @@ async function completeDelivery(
       p_http_status: result.status,
       p_error: result.error,
     },
+    dependencies,
   );
 }
 
@@ -171,11 +236,12 @@ async function sendDelivery(
   delivery: Delivery,
   baseUrl: string,
   serviceRoleKey: string,
-) {
+  dependencies: WorkerDependencies,
+): Promise<CompletedDelivery> {
   let result: DeliveryResult;
 
   try {
-    await webpush.sendNotification(
+    const response = await dependencies.sendNotification(
       {
         endpoint: delivery.endpoint,
         keys: {
@@ -188,89 +254,132 @@ async function sendDelivery(
         TTL: 60 * 60 * 12,
         urgency: "normal",
         contentEncoding: delivery.content_encoding || "aes128gcm",
+        timeout: PUSH_TIMEOUT_MS,
       },
     );
-    result = { succeeded: true, permanent: false, status: 201, error: null };
-  } catch (error) {
-    const statusValue = Number(
-      (error as { statusCode?: unknown })?.statusCode ??
-        (error as { status?: unknown })?.status,
-    );
-    const status = Number.isInteger(statusValue) ? statusValue : null;
-    const permanent = status === 404 || status === 410;
     result = {
-      succeeded: false,
-      permanent,
-      status,
-      error: permanent
-        ? "A assinatura do aparelho expirou ou foi removida."
-        : "O provedor Web Push recusou temporariamente o envio.",
+      succeeded: true,
+      permanent: false,
+      status: response.statusCode || 201,
+      error: null,
     };
+  } catch (error) {
+    result = deliveryFailure(error);
   }
-
-  await completeDelivery(
-    baseUrl,
-    serviceRoleKey,
-    delivery.delivery_id,
-    result,
-  );
-  return result;
-}
-
-async function handleRequest(request: Request) {
-  if (request.method !== "POST") {
-    return jsonResponse({ error: "Método não permitido." }, 405);
-  }
-
-  const expectedSecret = Deno.env.get("DAILY_REPORT_CRON_SECRET") || "";
-  const receivedSecret = request.headers.get("x-cron-secret") || "";
-  if (
-    expectedSecret.length < 32 ||
-    !constantTimeEqual(receivedSecret, expectedSecret)
-  ) {
-    return jsonResponse({ error: "Não autorizado." }, 401);
-  }
-
-  const baseUrl = Deno.env.get("SUPABASE_URL") || "";
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-  const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY") || "";
-  const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY") || "";
-  const vapidSubject = Deno.env.get("VAPID_SUBJECT") || "mailto:suporte@example.com";
-
-  if (!baseUrl || !serviceRoleKey || !vapidPublicKey || !vapidPrivateKey) {
-    return jsonResponse({ error: "Configuração do worker incompleta." }, 503);
-  }
-
-  webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
 
   try {
-    const deliveries = await serviceRpc<Delivery[]>(
+    const completed = await completeDelivery(
       baseUrl,
       serviceRoleKey,
-      "lc_claim_daily_report_deliveries_v1",
-      { p_limit: 50 },
+      delivery.delivery_id,
+      result,
+      dependencies,
     );
-
-    let sent = 0;
-    let failed = 0;
-    for (let index = 0; index < deliveries.length; index += 5) {
-      const batch = deliveries.slice(index, index + 5);
-      const results = await Promise.all(
-        batch.map((delivery) => sendDelivery(delivery, baseUrl, serviceRoleKey)),
-      );
-      sent += results.filter((result) => result.succeeded).length;
-      failed += results.filter((result) => !result.succeeded).length;
-    }
-
-    return jsonResponse({ ok: true, claimed: deliveries.length, sent, failed });
-  } catch (error) {
-    const message = error instanceof Error
-      ? error.message
-      : "Falha inesperada no relatorio diario.";
-    console.error("daily-report-push:", message);
-    return jsonResponse({ error: "Não foi possível processar o relatório diário." }, 500);
+    return { ...result, completed: completed === true };
+  } catch {
+    // A failed acknowledgement must not prevent the other claimed deliveries
+    // from being processed. The queue lease handles recovery; never resend here.
+    dependencies.logError("daily-report-push: falha ao confirmar uma entrega.");
+    return { ...result, completed: false };
   }
 }
+
+function createHandler(overrides: Partial<WorkerDependencies> = {}) {
+  const dependencies: WorkerDependencies = {
+    getEnv: (name) => Deno.env.get(name),
+    fetch: globalThis.fetch,
+    setVapidDetails: (...args) => webpush.setVapidDetails(...args),
+    sendNotification: (...args) => webpush.sendNotification(...args),
+    logError: (message) => console.error(message),
+    rpcTimeoutMs: RPC_TIMEOUT_MS,
+    ...overrides,
+  };
+  return async function handleRequest(request: Request) {
+    if (request.method !== "POST") {
+      return jsonResponse({ error: "Método não permitido." }, 405);
+    }
+
+    const expectedSecret = dependencies.getEnv("DAILY_REPORT_CRON_SECRET") ||
+      "";
+    const receivedSecret = request.headers.get("x-cron-secret") || "";
+    if (
+      expectedSecret.length < 32 ||
+      !constantTimeEqual(receivedSecret, expectedSecret)
+    ) {
+      return jsonResponse({ error: "Não autorizado." }, 401);
+    }
+
+    const baseUrl = dependencies.getEnv("SUPABASE_URL") || "";
+    const serviceRoleKey = dependencies.getEnv("SUPABASE_SERVICE_ROLE_KEY") ||
+      "";
+    const vapidPublicKey = dependencies.getEnv("VAPID_PUBLIC_KEY") || "";
+    const vapidPrivateKey = dependencies.getEnv("VAPID_PRIVATE_KEY") || "";
+    const vapidSubject = dependencies.getEnv("VAPID_SUBJECT") ||
+      "mailto:suporte@example.com";
+
+    if (!baseUrl || !serviceRoleKey || !vapidPublicKey || !vapidPrivateKey) {
+      return jsonResponse({ error: "Configuração do worker incompleta." }, 503);
+    }
+
+    try {
+      dependencies.setVapidDetails(
+        vapidSubject,
+        vapidPublicKey,
+        vapidPrivateKey,
+      );
+      const deliveries = await serviceRpc<Delivery[]>(
+        baseUrl,
+        serviceRoleKey,
+        "lc_claim_daily_report_deliveries_v1",
+        { p_limit: CLAIM_LIMIT },
+        dependencies,
+      );
+      if (!Array.isArray(deliveries)) {
+        throw new Error("Fila de envios inválida.");
+      }
+
+      let sent = 0;
+      let failed = 0;
+      let unconfirmed = 0;
+      for (
+        let index = 0;
+        index < deliveries.length;
+        index += SEND_CONCURRENCY
+      ) {
+        const batch = deliveries.slice(index, index + SEND_CONCURRENCY);
+        const results = await Promise.all(
+          batch.map((delivery) =>
+            sendDelivery(delivery, baseUrl, serviceRoleKey, dependencies)
+          ),
+        );
+        sent += results.filter((result) =>
+          result.succeeded && result.completed
+        ).length;
+        failed += results.filter((result) =>
+          !result.succeeded && result.completed
+        ).length;
+        unconfirmed += results.filter((result) => !result.completed).length;
+      }
+
+      return jsonResponse({
+        ok: unconfirmed === 0,
+        claimed: deliveries.length,
+        sent,
+        failed,
+        unconfirmed,
+      }, unconfirmed ? 503 : 200);
+    } catch {
+      dependencies.logError(
+        "daily-report-push: falha ao processar a fila de envios.",
+      );
+      return jsonResponse({
+        error: "Não foi possível processar o relatório diário.",
+      }, 500);
+    }
+  };
+}
+
+const handleRequest = createHandler();
 
 if (import.meta.main) Deno.serve(handleRequest);
 
@@ -278,6 +387,8 @@ export {
   asSafeNumber,
   buildNotification,
   constantTimeEqual,
+  createHandler,
+  deliveryFailure,
   formatCurrencyFromCents,
   formatPercent,
   handleRequest,
