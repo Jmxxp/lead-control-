@@ -669,3 +669,313 @@ body.is-dark .team-analysis .team-analysis-field select option {
   color: var(--ink) !important;
   border-color: var(--line) !important;
 }
+
+.team-analysis-comparison {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-self: start;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.team-analysis-comparison [data-team-view] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 10px 17px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.team-analysis-comparison [data-team-view][aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--green-dark);
+  box-shadow: 0 3px 10px rgba(20, 35, 29, 0.08);
+}
+
+.team-store-ranking {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+}
+
+.team-store-ranking-header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+}
+
+.team-store-ranking-header > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.team-store-ranking-header h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1rem;
+  letter-spacing: -0.025em;
+}
+
+.team-store-ranking-header span,
+.team-store-ranking-header > small {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.team-store-rank-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-store-rank-list > li {
+  min-width: 0;
+}
+
+.team-store-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 12px;
+  align-items: center;
+  gap: 17px;
+  width: 100%;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.team-store-row:hover {
+  border-color: color-mix(in srgb, var(--green) 60%, var(--line));
+  background: color-mix(in srgb, var(--green) 3%, var(--surface));
+}
+
+.team-store-position {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-store-rank-list > li:nth-child(-n + 3) .team-store-position {
+  border-color: color-mix(in srgb, var(--green) 28%, var(--line));
+  background: color-mix(in srgb, var(--green) 9%, var(--surface));
+  color: var(--green-dark);
+}
+
+.team-store-content {
+  display: grid;
+  grid-template-columns: minmax(250px, 1.2fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 28px;
+  min-width: 0;
+}
+
+.team-store-row-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+
+.team-store-identity,
+.team-store-primary,
+.team-store-metrics > span {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.team-store-identity strong {
+  color: var(--ink);
+  font-size: 0.9rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.team-store-identity small,
+.team-store-primary small,
+.team-store-metrics small {
+  color: var(--muted);
+  font-size: 0.67rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.team-store-primary b {
+  color: var(--green-dark);
+  font-size: clamp(1.05rem, 1.6vw, 1.25rem);
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.team-store-metrics {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.team-store-metrics b {
+  color: var(--ink);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.team-store-arrow {
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-align: right;
+}
+
+@media (max-width: 1099px) {
+  .team-store-content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+  }
+
+  .team-store-row-heading {
+    grid-template-columns: minmax(0, 1fr) minmax(130px, 0.65fr);
+  }
+
+  .team-store-metrics {
+    padding-top: 13px;
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 700px) {
+  .team-analysis-comparison {
+    justify-self: stretch;
+    width: 100%;
+  }
+
+  .team-analysis-comparison [data-team-view] {
+    gap: 5px;
+    min-height: 44px;
+    padding: 9px 7px;
+    font-size: 0.7rem;
+  }
+
+  .team-store-ranking-header {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .team-store-ranking-header h3 {
+    font-size: 0.94rem;
+  }
+
+  .team-store-ranking-header span,
+  .team-store-ranking-header > small {
+    font-size: 0.68rem;
+  }
+
+  .team-store-rank-list {
+    gap: 9px;
+  }
+
+  .team-store-row {
+    grid-template-columns: 28px minmax(0, 1fr) 10px;
+    align-items: start;
+    gap: 10px;
+    padding: 14px 12px;
+  }
+
+  .team-store-position {
+    grid-column: 1;
+    grid-row: 1;
+    width: 28px;
+    min-height: 28px;
+    border-radius: 9px;
+    font-size: 0.72rem;
+  }
+
+  .team-store-content {
+    display: contents;
+  }
+
+  .team-store-row-heading {
+    grid-column: 2;
+    grid-row: 1;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .team-store-identity strong {
+    font-size: 0.88rem;
+  }
+
+  .team-store-primary b {
+    font-size: clamp(1.05rem, 4.2vw, 1.3rem);
+  }
+
+  .team-store-primary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .team-store-metrics {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    gap: 10px;
+    padding-top: 12px;
+  }
+
+  .team-store-metrics b {
+    font-size: 0.8rem;
+  }
+
+  .team-store-arrow {
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 8px;
+  }
+}
