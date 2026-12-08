@@ -34,13 +34,13 @@
     <link rel="stylesheet" href="assets/css/attendances.css?v=20261208-vendor-cards-2" />
     <link id="prospecOriginalStyles" rel="stylesheet" href="assets/css/prospec-original.css?v=20260916-period-filter-1" disabled />
     <link rel="stylesheet" href="assets/css/mobile.css?v=20261208-vendor-cards-2" />
-    <link rel="stylesheet" href="assets/css/team-analysis.css?v=20261208-store-ranking-1" />
+    <link rel="stylesheet" href="assets/css/team-analysis.css?v=20261208-agency-analysis-1" />
     <link rel="stylesheet" href="assets/css/support-assistant.css?v=20261008-mobile-toolbar-1" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.115.0"></script>
     <script src="assets/js/pwa-notifications.js?v=20260909-daily-push-1" defer></script>
-    <script src="assets/js/team-analysis.js?v=20261208-store-ranking-1" defer></script>
-    <script src="assets/js/app.js?v=20261208-team-analysis-1" defer></script>
+    <script src="assets/js/team-analysis.js?v=20261208-agency-analysis-1" defer></script>
+    <script src="assets/js/app.js?v=20261208-agency-analysis-1" defer></script>
     <script src="assets/js/prospections.js?v=20261208-required-professional-1" defer></script>
     <script src="assets/js/attendances.js?v=20261208-vendor-cards-2" defer></script>
     <script src="assets/js/support-assistant.js?v=20260819-human-search-2" defer></script>
@@ -301,6 +301,7 @@
 
           <section id="analysisScopeBar" class="analysis-scope-bar" aria-label="Abrangência da análise" hidden>
             <div><p class="eyebrow">Central de análise</p><h2>Resultados e equipe</h2></div>
+            <label id="analysisAgencyField" class="analysis-agency-field" hidden><span>Agência em análise</span><select id="analysisAgencySelect" aria-label="Agência em análise"><option value="">Selecione uma agência</option></select></label>
             <div class="analysis-scope-options" role="group" aria-label="Selecionar visão da análise">
               <button class="is-active" type="button" data-analysis-scope="team" aria-pressed="true"><i class="fa-solid fa-users" aria-hidden="true"></i>Visão geral</button>
               <button type="button" data-analysis-scope="store" aria-pressed="false"><i class="fa-solid fa-store" aria-hidden="true"></i>Por loja</button>

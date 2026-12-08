@@ -164,7 +164,7 @@
     const employees = selectedStore ? state.rows.filter((row) => row.storeId === selectedStore.id) : [];
     const selected = employees.find((row) => row.key === state.selectedKey);
     const metrics = aggregate(selected ? [selected] : selectedStore ? [selectedStore] : stores);
-    const scope = selected ? `${selected.name} · ${selectedStore.name}` : selectedStore?.name || "Todas as lojas selecionadas";
+    const scope = selected ? `${selected.name} · ${selectedStore.name}` : selectedStore?.name || state.agencyName || "Todas as lojas selecionadas";
     const heading = selected ? "Funcionário selecionado" : selectedStore ? "Resultados da loja" : "Comparativo entre lojas";
     const back = selected
       ? '<button class="team-analysis-button is-secondary" type="button" data-team-action="all"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>Voltar à loja</button>'
@@ -196,14 +196,14 @@
   }
 
   function resultsMarkup(state) {
-    if (state.loading) return `<div class="team-analysis-status" role="status"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><strong>Carregando a equipe</strong><span>Conferindo os dados de todas as lojas selecionadas.</span></div>`;
+    if (state.loading) return `<div class="team-analysis-status" role="status"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><strong>Carregando a equipe</strong><span>${state.agencyName ? `Conferindo os dados das lojas de ${escapeHtml(state.agencyName)}.` : "Conferindo os dados de todas as lojas selecionadas."}</span></div>`;
     if (state.error) return `<div class="team-analysis-status is-error" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>Não foi possível carregar a análise completa</strong><span>${escapeHtml(state.error)}</span><button type="button" class="team-analysis-button" data-team-action="retry">Tentar novamente</button></div>`;
     if (!state.stores.length) return `<div class="team-analysis-status"><strong>Nenhuma loja disponível</strong><span>Selecione uma loja com acesso a Atendimentos para analisar a equipe.</span></div>`;
     if (state.view === "stores") return storeResultsMarkup(state);
     const rows = filteredRows(state);
     const selected = state.selectedKey ? state.rows.find((row) => row.key === state.selectedKey) : null;
     const metrics = aggregate(selected ? [selected] : rows);
-    const storeName = state.stores.find((store) => store.id === state.storeId)?.name || "Todas as lojas";
+    const storeName = state.stores.find((store) => store.id === state.storeId)?.name || state.agencyName || "Todas as lojas";
     const scope = selected ? `${selected.name} · ${selected.storeName}` : storeName;
     const scopeMarkup = `<div class="team-analysis-scope"><div><small>${selected ? "Funcionário selecionado" : "Visão geral da equipe"}</small><h3 tabindex="-1" data-team-scope-focus>${escapeHtml(scope)}</h3><span>${dateLabel(state.startDate)} a ${dateLabel(state.endDate)}${!selected && state.search ? ` · Busca: ${escapeHtml(state.search)}` : ""}</span></div>${selected ? '<button class="team-analysis-button is-secondary" type="button" data-team-action="all"><i class="fa-solid fa-users" aria-hidden="true"></i>Todos os funcionários</button>' : `<span class="team-analysis-result-count">${rows.length} funcionário${rows.length === 1 ? "" : "s"}</span>`}</div>`;
     const list = selected ? `<p class="team-analysis-detail-note"><i class="fa-solid fa-user-check" aria-hidden="true"></i>Valores exclusivos de ${escapeHtml(selected.name)}, na ${escapeHtml(selected.storeName)}.</p>` : rows.length ? `<ul class="team-analysis-people" aria-label="Desempenho por funcionário">${rows.map(personMarkup).join("")}</ul>` : `<div class="team-analysis-status is-empty"><strong>Nenhum funcionário encontrado</strong><span>${state.search ? "Ajuste a busca ou a loja selecionada." : "Não há funcionários ou registros nesta seleção."}</span></div>`;
@@ -215,16 +215,17 @@
     const control = (label, input, className = "") => `<label class="team-analysis-field ${className}"><span>${label}</span>${input}</label>`;
     const options = (values, selected) => values.map(([value, label]) => `<option value="${value}"${value === selected ? " selected" : ""}>${label}</option>`).join("");
     const storesView = state.view === "stores";
+    const allStoresLabel = state.agencyId || state.agencyName ? "Todas as lojas da agência" : "Todas as lojas";
     const sortOptions = storesView
       ? [["revenue", "Maior faturamento"], ["total", "Mais atendimentos"], ["purchases", "Mais compras"], ["conversion", "Maior conversão"], ["service", "Maior valor de atendimentos"], ["name", "Nome da loja"]]
       : [["revenue", "Maior faturamento"], ["service", "Maior valor de atendimentos"], ["total", "Mais atendimentos"], ["name", "Nome do funcionário"]];
-    return `<section class="team-analysis"><header class="team-analysis-header"><div><p class="eyebrow">Análise da operação</p><h2>Desempenho geral</h2><p>Atendimentos • Lojas e funcionários</p></div><button class="team-analysis-button is-secondary" type="button" data-team-action="refresh" aria-label="Atualizar desempenho da equipe"><i class="fa-solid fa-rotate" aria-hidden="true"></i>Atualizar</button></header>
+    return `<section class="team-analysis"><header class="team-analysis-header"><div><p class="eyebrow">Análise da operação</p><h2>Desempenho geral</h2><p>Atendimentos • ${escapeHtml(state.agencyName || "Todas as lojas")}</p></div><button class="team-analysis-button is-secondary" type="button" data-team-action="refresh" aria-label="Atualizar desempenho da equipe"><i class="fa-solid fa-rotate" aria-hidden="true"></i>Atualizar</button></header>
       <div class="team-analysis-comparison" role="group" aria-label="Comparar desempenho"><button type="button" data-team-view="professionals" aria-pressed="${String(!storesView)}"><i class="fa-solid fa-users" aria-hidden="true"></i>Funcionários</button><button type="button" data-team-view="stores" aria-pressed="${String(storesView)}"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i>Ranking das lojas</button></div>
       <details class="team-analysis-filter-panel" data-team-filter-panel${state.filtersOpen ? " open" : ""}><summary><span><strong>Período e filtros</strong><small>${dateLabel(state.startDate)} a ${dateLabel(state.endDate)}</small></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary><form class="team-analysis-filters" data-team-filters>
         ${control("Período", `<select name="period">${options(periodOptions, state.draftPeriod)}</select>`)}
         ${control("Data inicial", `<input name="startDate" type="date" value="${state.draftStartDate}" required />`)}
         ${control("Data final", `<input name="endDate" type="date" value="${state.draftEndDate}" required />`)}
-        ${control("Loja", `<select name="storeId"><option value="">Todas as lojas</option>${state.stores.map((store) => `<option value="${escapeHtml(store.id)}"${state.storeId === store.id ? " selected" : ""}>${escapeHtml(store.name)}</option>`).join("")}</select>`)}
+        ${control("Loja", `<select name="storeId"><option value="">${allStoresLabel}</option>${state.stores.map((store) => `<option value="${escapeHtml(store.id)}"${state.storeId === store.id ? " selected" : ""}>${escapeHtml(store.name)}</option>`).join("")}</select>`)}
         ${control(storesView ? "Buscar loja" : "Buscar funcionário ou loja", `<input name="search" type="search" value="${escapeHtml(storesView ? state.storeSearch : state.search)}" placeholder="${storesView ? "Nome da loja" : "Nome do funcionário ou da loja"}" autocomplete="off" />`, "is-search")}
         ${control("Ordenar por", `<select name="sort">${options(sortOptions, storesView ? state.storeSort : state.sort)}</select>`, "is-sort")}
         <button class="team-analysis-button team-analysis-apply" type="submit"><i class="fa-solid fa-filter" aria-hidden="true"></i>Aplicar período</button>
@@ -293,7 +294,7 @@
     return true;
   }
 
-  async function mount({ root: target, profile = {}, stores = [], rpc, notify } = {}) {
+  async function mount({ root: target, profile = {}, stores = [], agencyId = "", agencyName = "", rpc, notify } = {}) {
     const root = resolveRoot(target);
     if (!root || typeof root.addEventListener !== "function") return { status: "error" };
     if (typeof rpc !== "function") {
@@ -301,16 +302,22 @@
       return { status: "error" };
     }
     profile = profile || {};
+    agencyId = text(agencyId).trim();
+    agencyName = text(agencyName).trim();
     const scopedStores = storesForProfile(stores, profile);
-    const key = JSON.stringify([text(profile.id || profile.user_id), text(profile.role), text(profile.sessionToken || profile.session_token), scopedStores.map((store) => store.id).sort()]);
+    const key = JSON.stringify([text(profile.id || profile.user_id), text(profile.role), text(profile.sessionToken || profile.session_token), agencyId, scopedStores.map((store) => store.id).sort()]);
     const previous = states.get(root);
     if (previous?.key === key && !previous.destroyed) {
       previous.rpc = rpc;
       previous.notify = notify;
+      if (previous.agencyName !== agencyName) {
+        previous.agencyName = agencyName;
+        render(previous);
+      }
       return previous.promise;
     }
     destroy(root);
-    const state = { root, key, rpc, notify, stores: scopedStores, profile, rows: [], ...periodRange(), period: "month", search: "", sort: "revenue", storeId: "", selectedKey: "", view: "professionals", storeSearch: "", storeSort: "revenue", selectedStoreId: "", generation: 0, loading: true, error: "", destroyed: false, listeners: {}, promise: null };
+    const state = { root, key, rpc, notify, stores: scopedStores, profile, agencyId, agencyName, rows: [], ...periodRange(), period: "month", search: "", sort: "revenue", storeId: "", selectedKey: "", view: "professionals", storeSearch: "", storeSort: "revenue", selectedStoreId: "", generation: 0, loading: true, error: "", destroyed: false, listeners: {}, promise: null };
     Object.assign(state, { draftStartDate: state.startDate, draftEndDate: state.endDate, draftPeriod: state.period,
       filtersOpen: typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 701px)").matches : true });
     states.set(root, state);

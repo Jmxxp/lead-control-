@@ -85,6 +85,7 @@ let pushNotificationReturnFocus = null;
 let companyWorkspaceSection = "clients";
 let selectedAnalyticsStoreId = "";
 let analysisScope = "team";
+let analysisAgencyId = "";
 let mobileAgencySelectionId = "";
 let clientWorkspaceTab = "operation";
 let clientWorkspaceLastOperationModule = "leads";
@@ -365,6 +366,8 @@ const legalAcceptanceList = $("#legalAcceptanceList");
 const legalAcceptanceEmpty = $("#legalAcceptanceEmpty");
 const analyticsClientPicker = $("#analyticsClientPicker");
 const analysisScopeBar = $("#analysisScopeBar");
+const analysisAgencyField = $("#analysisAgencyField");
+const analysisAgencySelect = $("#analysisAgencySelect");
 const analysisScopeButtons = $$("[data-analysis-scope]");
 const teamAnalyticsPanel = $("#teamAnalyticsPanel");
 const analyticsClientSelect = $("#analyticsClientSelect");
@@ -745,6 +748,7 @@ function bindEvents() {
   analysisScopeButtons.forEach((button) => {
     button.addEventListener("click", () => setAnalysisScope(button.dataset.analysisScope));
   });
+  analysisAgencySelect?.addEventListener("change", () => setTeamAnalysisAgency(analysisAgencySelect.value));
   clientWorkspaceTabs?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-client-workspace-tab]");
     if (!button) return;
@@ -1971,6 +1975,7 @@ function showAdminDashboard() {
   companyWorkspaceSection = "clients";
   selectedAnalyticsStoreId = "";
   mobileAgencySelectionId = "";
+  analysisAgencyId = "";
   clientWorkspaceTab = "operation";
   clientWorkspaceTabChanging = false;
   clientWalletSearch.value = "";
@@ -2041,6 +2046,7 @@ async function handleLogout() {
     companyWorkspaceSection = "clients";
     selectedAnalyticsStoreId = "";
     mobileAgencySelectionId = "";
+    analysisAgencyId = "";
     clientWorkspaceTab = "operation";
     clientWorkspaceTabChanging = false;
     stores = [];
@@ -4528,6 +4534,7 @@ function renderAdminDashboard() {
   companyWorkspaceNav.classList.toggle("has-three-sections", !isRootAdmin);
   analyticsClientPicker.hidden = !isAnalytics || isTeamAnalysis;
   if (analysisScopeBar) analysisScopeBar.hidden = !isAnalytics || isManagedClientWorkspace();
+  renderAnalysisAgencyPicker(isTeamAnalysis);
   analysisScopeButtons.forEach((button) => {
     const selected = button.dataset.analysisScope === analysisScope;
     button.classList.toggle("is-active", selected);
@@ -4581,6 +4588,46 @@ function setAnalysisScope(scope) {
   renderAll();
 }
 
+function getTeamAnalysisAgency() {
+  if (!["admin", "technician"].includes(currentProfile?.role)) return null;
+  const fixed = activeTechnicianContext || (currentProfile.role === "technician" ? currentProfile : null);
+  if (fixed) return { id: fixed.id, name: fixed.fullName || fixed.username || "Minha agência" };
+  const agencyId = analysisAgencyId || (mobileAgencySelectionId !== "all" ? mobileAgencySelectionId : "");
+  const agency = technicians.find((item) => item.id === agencyId);
+  return agency ? { id: agency.id, name: agency.fullName || agency.username || "Agência" } : null;
+}
+
+function getTeamAnalysisStores(agency) {
+  if (!agency?.id) return [];
+  return getDashboardStores().filter((store) => hasStoreAgencyAccess(store, agency.id)
+    && isStoreModuleEnabled(store, "attendances"));
+}
+
+function renderAnalysisAgencyPicker(visible) {
+  if (!analysisAgencyField || !analysisAgencySelect) return;
+  analysisAgencyField.hidden = !visible;
+  if (!visible) return;
+  const agency = getTeamAnalysisAgency();
+  const fixed = Boolean(activeTechnicianContext || currentProfile?.role === "technician");
+  const options = fixed ? agency ? [agency] : [] : technicians.map((item) => ({ id: item.id, name: item.fullName || item.username || "Agência" }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  analysisAgencySelect.innerHTML = (fixed ? "" : '<option value="">Selecione uma agência</option>')
+    + options.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("");
+  analysisAgencySelect.disabled = fixed;
+  analysisAgencySelect.value = agency?.id || "";
+}
+
+function setTeamAnalysisAgency(agencyId) {
+  if (currentProfile?.role !== "admin" || activeTechnicianContext || isManagedClientWorkspace()) return;
+  const agency = technicians.find((item) => item.id === agencyId);
+  const nextId = agency?.id || "";
+  if (analysisAgencyId === nextId && mobileAgencySelectionId === nextId) return;
+  analysisAgencyId = nextId;
+  mobileAgencySelectionId = nextId;
+  window.TeamAnalysisModule?.destroy?.(teamAnalyticsPanel);
+  renderAll();
+}
+
 function renderTeamAnalysis(visible) {
   if (!teamAnalyticsPanel) return;
   teamAnalyticsPanel.hidden = !visible;
@@ -4588,7 +4635,13 @@ function renderTeamAnalysis(visible) {
     window.TeamAnalysisModule?.destroy?.(teamAnalyticsPanel);
     return;
   }
-  const authorizedStores = getDashboardStores().filter((store) => isStoreModuleEnabled(store, "attendances"));
+  const agency = getTeamAnalysisAgency();
+  if (!agency) {
+    window.TeamAnalysisModule?.destroy?.(teamAnalyticsPanel);
+    teamAnalyticsPanel.innerHTML = '<div class="team-analysis-status" role="status"><i class="fa-solid fa-building-user" aria-hidden="true"></i><strong>Selecione uma agência para abrir a visão geral</strong><span>O ranking das lojas e os funcionários serão comparados apenas dentro da agência escolhida.</span></div>';
+    return;
+  }
+  const authorizedStores = getTeamAnalysisStores(agency);
   const api = window.TeamAnalysisModule;
   if (typeof api?.mount !== "function") {
     teamAnalyticsPanel.innerHTML = '<div class="embedded-analysis-error"><strong>Atualize a página para carregar o comparativo da equipe.</strong></div>';
@@ -4598,6 +4651,8 @@ function renderTeamAnalysis(visible) {
     root: teamAnalyticsPanel,
     profile: currentProfile ? { ...currentProfile } : null,
     stores: authorizedStores.map((store) => ({ ...store })),
+    agencyId: agency.id,
+    agencyName: agency.name,
     rpc: authenticatedRpc,
     notify: showAppNotification,
   });
@@ -5164,6 +5219,7 @@ function selectMobileAgency(agencyId) {
   if (!isMobileManagementViewport() || currentProfile?.role !== "admin" || activeTechnicianContext) return;
   if (agencyId !== "all" && !technicians.some((agency) => agency.id === agencyId)) return;
   mobileAgencySelectionId = agencyId;
+  analysisAgencyId = agencyId === "all" ? "" : agencyId;
   companyWorkspaceSection = "clients";
   selectedAnalyticsStoreId = "";
   clientWalletSearch.value = "";
@@ -5178,6 +5234,7 @@ function selectMobileAgency(agencyId) {
 
 function returnToMobileAgencies() {
   mobileAgencySelectionId = "";
+  analysisAgencyId = "";
   companyWorkspaceSection = "clients";
   clientWalletSearch.value = "";
   if (clientAccessFilter) clientAccessFilter.value = "all";

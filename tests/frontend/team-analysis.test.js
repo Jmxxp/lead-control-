@@ -247,3 +247,42 @@ test("atalhos respeitam a virada do ano e semana começando na segunda", () => {
   assert.equal(week.startDate, "2025-12-29");
   assert.equal(week.endDate, "2026-01-04");
 });
+
+test("agência aparece no cabeçalho, filtro geral e escopo do ranking com nome escapado", async () => {
+  const { api, root, hooks, listeners } = setup();
+  await api.mount({ root, profile, stores, agencyId: "agency-a", agencyName: "Agência <Prime>", rpc: async () => payload() });
+  assert.equal(hooks.stateFor(root).agencyId, "agency-a");
+  assert.equal(hooks.stateFor(root).agencyName, "Agência <Prime>");
+  assert.match(root.innerHTML, /Atendimentos • Agência &lt;Prime&gt;/);
+  assert.match(root.innerHTML, /Todas as lojas da agência/);
+  listeners.click({ target: { closest(selector) { return selector === "[data-team-view]" ? { dataset: { teamView: "stores" } } : null; } } });
+  assert.match(root.innerHTML, /data-team-scope-focus>Agência &lt;Prime&gt;<\/h3>/);
+  assert.doesNotMatch(root.innerHTML, /Todas as lojas selecionadas/);
+});
+
+test("trocar de agência invalida a carga antiga mesmo com as mesmas lojas compartilhadas", async () => {
+  const { api, root, hooks } = setup();
+  const pending = [];
+  const rpc = () => new Promise((resolve) => pending.push(resolve));
+  const first = api.mount({ root, profile, stores, agencyId: "agency-a", agencyName: "Prime", rpc });
+  const second = api.mount({ root, profile, stores, agencyId: "agency-b", agencyName: "Horizonte", rpc });
+  assert.equal(pending.length, 2);
+  pending[1](payload([person({ name: "Equipe Horizonte" })]));
+  assert.equal((await second).status, "ready");
+  pending[0](payload([person({ name: "Equipe Prime" })]));
+  assert.equal((await first).status, "superseded");
+  assert.equal(hooks.stateFor(root).agencyId, "agency-b");
+  assert.equal(hooks.stateFor(root).rows[0].name, "Equipe Horizonte");
+});
+
+test("atualizar o nome da mesma agência preserva os filtros e não recarrega os dados", async () => {
+  const { api, root, hooks, listeners } = setup();
+  let calls = 0;
+  const rpc = async () => { calls += 1; return payload(); };
+  await api.mount({ root, profile, stores, agencyId: "agency-a", agencyName: "Prime", rpc });
+  listeners.input({ target: { name: "search", value: "ana" } });
+  await api.mount({ root, profile, stores, agencyId: "agency-a", agencyName: "Agência Prime", rpc });
+  assert.equal(calls, 1);
+  assert.equal(hooks.stateFor(root).search, "ana");
+  assert.match(root.innerHTML, /Atendimentos • Agência Prime/);
+});
