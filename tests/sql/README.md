@@ -42,6 +42,10 @@ movimento, históricos arquivados, somas e médias financeiras, limites de datas
 no fuso de São Paulo, cancelamentos e execução com a função pública como
 `anon`. Usa somente fixtures sintéticas transacionais e termina com `ROLLBACK`.
 
+`client-wallet-order.sql` valida a ordem pessoal dos clientes por usuário e
+agência, clientes novos e compartilhados, conflitos entre aparelhos e acesso
+revogado. Usa somente fixtures sintéticas locais com `ROLLBACK`.
+
 `good-morning-included-in-attendance.sql` valida a inclusão do Bom Dia Vendedor
 em Atendimentos após a migration de inclusão: ausência de cota própria, contagem
 única de módulos adicionais, compatibilidade das RPCs, trocas de módulos após

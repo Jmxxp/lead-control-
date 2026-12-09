@@ -87,6 +87,10 @@ let selectedAnalyticsStoreId = "";
 let analysisScope = "team";
 let analysisAgencyId = "";
 let mobileAgencySelectionId = "";
+let clientWalletOrders = new Map();
+let clientWalletOrdersAvailable = false;
+let clientWalletOrdersAccountId = "";
+let clientOrderEditor = null;
 let clientWorkspaceTab = "operation";
 let clientWorkspaceLastOperationModule = "leads";
 let clientWorkspaceProspectionOperation = false;
@@ -708,6 +712,17 @@ function bindEvents() {
     syncManagedAccountProspectionToggle();
   });
   openStoreCreation?.addEventListener("click", () => openAccountCreationModal("store"));
+  document.getElementById("openClientOrder")?.addEventListener("click", openClientOrderEditor);
+  document.getElementById("clientOrderCancel")?.addEventListener("click", () => closeClientOrderEditor());
+  document.getElementById("clientOrderSave")?.addEventListener("click", () => void saveClientOrder());
+  document.getElementById("clientOrderList")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-client-order-move]");
+    if (button) moveClientOrder(button.dataset.storeId, button.dataset.clientOrderMove);
+  });
+  document.getElementById("clientOrderModal")?.addEventListener("click", (event) => {
+    if (event.target === event.currentTarget) closeClientOrderEditor();
+  });
+  document.getElementById("clientOrderModal")?.addEventListener("keydown", handleClientOrderKeydown);
   openTechnicianCreation?.addEventListener("click", () => openAccountCreationModal("technician"));
   storeCreationClose?.addEventListener("click", () => closeAccountCreationModal("store"));
   technicianCreationClose?.addEventListener("click", () => closeAccountCreationModal("technician"));
@@ -2083,6 +2098,10 @@ async function handleLogout() {
 
 function showAuth() {
   clearAppNotification();
+  closeClientOrderEditor({ restoreFocus: false, force: true });
+  clientWalletOrders = new Map();
+  clientWalletOrdersAvailable = false;
+  clientWalletOrdersAccountId = "";
   dailyReportSettingsRequestId += 1;
   dailyReportSettings = new Map();
   dailyReportSettingsErrors = new Map();
@@ -3815,6 +3834,14 @@ function isManagedClientWorkspace() {
   return Boolean(activeStoreContext && ["admin", "technician"].includes(currentProfile?.role));
 }
 
+function getClientOperationPresentation(module) {
+  return {
+    leads: { label: "Leads", icon: "fa-user-group" },
+    prospections: { label: "Prospecção", icon: "fa-phone" },
+    attendances: { label: "Atendimentos", icon: "fa-clipboard-check" },
+  }[module] || { label: "Início", icon: "fa-layer-group" };
+}
+
 function renderClientWorkspaceContext() {
   const managed = isManagedClientWorkspace();
   if (!clientWorkspaceContext || !clientWorkspaceManagement) return;
@@ -3833,6 +3860,12 @@ function renderClientWorkspaceContext() {
   if (!managed) return;
 
   const store = activeStoreContext;
+  const operationPresentation = getClientOperationPresentation(clientWorkspaceTab === "operation"
+    ? activeSystemModule : clientWorkspaceLastOperationModule);
+  const operationLabel = document.getElementById("clientOperationLabel");
+  if (operationLabel) operationLabel.textContent = operationPresentation.label;
+  const operationIcon = document.querySelector('#clientOperationTab > i');
+  if (operationIcon) operationIcon.className = `fa-solid ${operationPresentation.icon}`;
   clientWorkspaceContext.dataset.tab = clientWorkspaceTab;
   clientWorkspaceTitle.textContent = store.name;
   clientWorkspaceSubtitle.textContent = `@${store.username || store.name} · ${clientWorkspaceTab === "operation" ? "Rotina da equipe" : clientWorkspaceTab === "analysis" ? "Resultados deste cliente" : "Cadastro e acessos"}`;
@@ -4296,6 +4329,11 @@ function resetLeadForm() {
 
 async function refreshRemoteState() {
   if (!currentProfile?.sessionToken) return;
+  const walletAccountId = currentProfile.id;
+  const walletSessionToken = currentProfile.sessionToken;
+  const walletOrderRequest = authenticatedRpc("lc_get_client_wallet_orders_v1")
+    .then((rows) => ({ available: true, rows }))
+    .catch(() => ({ available: false, rows: null }));
 
   const configurationStoreId = getConfigurationStoreId();
   const loadedConfigurationStore = configurationStoreId
@@ -4382,6 +4420,7 @@ async function refreshRemoteState() {
     legalAcceptanceRows,
     agencyAccessRows,
     accountLoginStatusRows,
+    walletOrderResult,
   ] = await Promise.all([
     authenticatedRpc("lc_list_stores"),
     optionRowsRequest,
@@ -4396,8 +4435,14 @@ async function refreshRemoteState() {
     legalAcceptanceRequest,
     storeAgencyAccessRequest,
     accountLoginStatusRequest,
+    walletOrderRequest,
   ]);
 
+  if (currentProfile?.id !== walletAccountId || currentProfile?.sessionToken !== walletSessionToken) return;
+  if (clientWalletOrdersAccountId !== walletAccountId) clientWalletOrders = new Map();
+  clientWalletOrdersAccountId = walletAccountId;
+  clientWalletOrdersAvailable = walletOrderResult.available;
+  if (walletOrderResult.available) applyClientWalletOrders(walletOrderResult.rows);
   stores = (storeRows || []).map(mapStoreRow);
   storeAgencyAccessRows = agencyAccessRows || [];
   applyStoreAgencyAccesses();
@@ -4552,7 +4597,9 @@ function renderAdminDashboard() {
   renderUnifiedAnalysisShell(selectedStore, isAnalytics && !isTeamAnalysis);
   clientCapacityPanel.hidden = !isClients;
   companyWorkspaceButtons.forEach((button) => {
-    button.classList.toggle("is-active", button.dataset.companySection === companyWorkspaceSection);
+    const selected = button.dataset.companySection === companyWorkspaceSection;
+    button.classList.toggle("is-active", selected);
+    button.setAttribute("aria-pressed", String(selected));
   });
 
   accountCreationBar.hidden = !isClients || (isRootAdmin && isMobileManagementViewport());
@@ -4566,7 +4613,11 @@ function renderAdminDashboard() {
   totalStoresLabel.textContent = "Cliente";
   totalStoresHint.hidden = false;
   totalStoresHint.textContent = selectedStore ? "análise exclusiva" : "";
-  storeListTitle.textContent = isRootAdmin ? "Clientes" : "Sua carteira de clientes";
+  const mobileAgency = isMobileManagementViewport() && isRootAdmin
+    ? technicians.find((agency) => agency.id === mobileAgencySelectionId) : null;
+  storeListTitle.textContent = mobileAgency
+    ? mobileAgency.fullName || mobileAgency.username
+    : isMobileManagementViewport() ? "Clientes" : isRootAdmin ? "Clientes" : "Sua carteira de clientes";
   $("#totalStores").textContent = selectedStore?.name || "—";
   $("#adminTotalLeads").textContent = selectedLeads.length;
   $("#adminScheduledCount").textContent = countByValue(selectedLeads, "scheduled", "Sim");
@@ -5155,7 +5206,7 @@ function initializeMobileManagementLayout() {
   const menu = document.getElementById("mobileTopbarOptions");
   document.addEventListener("click", (event) => {
     if (!menu?.open) return;
-    const action = event.target.closest?.(".topbar-button");
+    const action = event.target.closest?.(".topbar-button, #mobileTopbarManagementActions button");
     if (!menu.contains(event.target) || (action && action.id !== "themeToggle")) menu.open = false;
   });
   document.addEventListener("keydown", (event) => {
@@ -5212,13 +5263,33 @@ function renderMobileAgencyContext(isRootAdmin) {
       ? `${count} cliente${count === 1 ? "" : "s"} na carteira`
       : `${technicians.length} agência${technicians.length === 1 ? "" : "s"} · selecione para ver os clientes`;
   }
-  const actions = document.querySelector(".account-creation-actions");
-  const mobileActions = document.getElementById("mobileAgencyActions");
-  if (actions && mobileActions) {
-    if (visible) mobileActions.appendChild(actions);
-    else accountCreationBar.appendChild(actions);
-  }
+  syncMobileClientActions(isRootAdmin);
   if (mobileAllClientsButton) mobileAllClientsButton.hidden = !isRootAdmin || !isMobileManagementViewport();
+}
+
+function syncMobileClientActions(isRootAdmin) {
+  const mobile = isMobileManagementViewport();
+  const slot = document.getElementById("mobileTopbarClientAction");
+  const menuSlot = document.getElementById("mobileTopbarManagementActions");
+  const desktopActions = document.querySelector(".account-creation-actions");
+  if (!slot || !menuSlot || !desktopActions) return;
+  const wallet = !adminView.hidden && companyWorkspaceSection === "clients"
+    && !isManagedClientWorkspace() && ["admin", "technician"].includes(currentProfile?.role);
+  slot.hidden = !mobile || !wallet;
+  menuSlot.hidden = !mobile || !wallet || !isRootAdmin;
+  if (mobile) {
+    slot.appendChild(openStoreCreation);
+    menuSlot.appendChild(openTechnicianCreation);
+    if (mobileAgencyBack) {
+      menuSlot.appendChild(mobileAgencyBack);
+      mobileAgencyBack.hidden = !wallet || !isRootAdmin || !mobileAgencySelectionId;
+    }
+  } else {
+    desktopActions.appendChild(openTechnicianCreation);
+    desktopActions.appendChild(openStoreCreation);
+    mobileAgencyContext?.querySelector(".mobile-agency-context-heading")?.prepend(mobileAgencyBack);
+  }
+  document.querySelector("#appView > .topbar")?.classList.toggle("has-client-action", mobile && wallet);
 }
 
 function selectMobileAgency(agencyId) {
@@ -5234,7 +5305,7 @@ function selectMobileAgency(agencyId) {
   analyticsClientSearch.value = "";
   syncAiChatStoreScope("");
   renderAll();
-  mobileAgencyBack?.focus({ preventScroll: true });
+  clientWalletSearch?.focus?.({ preventScroll: true });
   clientManagementArea.scrollIntoView({ block: "start", behavior: "smooth" });
 }
 
@@ -5432,6 +5503,210 @@ function renderClientAgencyFilter(isRootAdmin) {
     : "all";
 }
 
+function clientWalletOrderScopeKey(agencyId = null) {
+  return agencyId || "all";
+}
+
+function getClientWalletOrderAgencyId() {
+  if (activeTechnicianContext) return activeTechnicianContext.id;
+  if (currentProfile?.role === "technician") return currentProfile.id;
+  if (currentProfile?.role !== "admin") return null;
+  if (isMobileManagementViewport() && technicians.some((agency) => agency.id === mobileAgencySelectionId)) {
+    return mobileAgencySelectionId;
+  }
+  const filter = clientAgencyFilter?.value;
+  return technicians.some((agency) => agency.id === filter) ? filter : null;
+}
+
+function normalizeClientWalletOrder(row) {
+  if (!row || !Array.isArray(row.ordered_store_ids) || !Number.isSafeInteger(Number(row.revision))
+      || Number(row.revision) < 0) return null;
+  return {
+    agency_id: row.agency_id || null,
+    ordered_store_ids: [...new Set(row.ordered_store_ids.filter((id) => typeof id === "string" && id))],
+    revision: Number(row.revision),
+  };
+}
+
+function applyClientWalletOrders(rows) {
+  const next = new Map();
+  (Array.isArray(rows) ? rows : []).forEach((row) => {
+    const order = normalizeClientWalletOrder(row);
+    if (order) next.set(clientWalletOrderScopeKey(order.agency_id), order);
+  });
+  clientWalletOrders = next;
+}
+
+function sortClientWalletStores(rows, agencyId = null) {
+  const ids = clientWalletOrders.get(clientWalletOrderScopeKey(agencyId))?.ordered_store_ids || [];
+  const positions = new Map(ids.map((id, index) => [id, index]));
+  return rows.map((store, index) => ({ store, index }))
+    .sort((left, right) => (positions.get(left.store.id) ?? Infinity) - (positions.get(right.store.id) ?? Infinity)
+      || left.index - right.index)
+    .map(({ store }) => store);
+}
+
+function getClientWalletOrderStores(agencyId = getClientWalletOrderAgencyId()) {
+  const rows = getDashboardStores().filter((store) => !agencyId || hasStoreAgencyAccess(store, agencyId));
+  return sortClientWalletStores(rows, agencyId);
+}
+
+function renderClientOrderControl() {
+  const trigger = document.getElementById("openClientOrder");
+  if (!trigger) return;
+  const canOrganize = ["admin", "technician"].includes(currentProfile?.role)
+    && !isManagedClientWorkspace() && getClientWalletOrderStores().length > 1;
+  trigger.hidden = !canOrganize;
+  trigger.disabled = !clientWalletOrdersAvailable;
+  trigger.title = clientWalletOrdersAvailable ? "Organizar clientes" : "Atualize a página para carregar a ordem dos clientes.";
+}
+
+function isCurrentClientOrderEditor(editor) {
+  return Boolean(editor && clientOrderEditor === editor && currentProfile?.id === editor.accountId
+    && currentProfile?.sessionToken === editor.sessionToken);
+}
+
+function openClientOrderEditor() {
+  const modal = document.getElementById("clientOrderModal");
+  if (!modal || !clientWalletOrdersAvailable || clientWalletOrdersAccountId !== currentProfile?.id
+      || !["admin", "technician"].includes(currentProfile?.role) || isManagedClientWorkspace()) return;
+  const agencyId = getClientWalletOrderAgencyId();
+  const rows = getClientWalletOrderStores(agencyId);
+  if (rows.length < 2) return;
+  const order = clientWalletOrders.get(clientWalletOrderScopeKey(agencyId));
+  clientOrderEditor = {
+    accountId: currentProfile.id, sessionToken: currentProfile.sessionToken, agencyId,
+    stores: rows, ids: rows.map((store) => store.id), originalIds: rows.map((store) => store.id),
+    revision: order?.revision ?? 0, saving: false, error: "", announcement: "",
+    returnFocus: document.activeElement,
+  };
+  document.getElementById("clientOrderDescription").textContent = "Use as setas para escolher a ordem. Sua organização fica salva nesta conta, por agência.";
+  renderClientOrderEditor();
+  modal.hidden = false;
+  syncModalLock();
+  const editor = clientOrderEditor;
+  requestAnimationFrame(() => {
+    if (isCurrentClientOrderEditor(editor)) {
+      (document.querySelector('#clientOrderList button:not([disabled])') || document.getElementById("clientOrderCancel"))?.focus();
+    }
+  });
+}
+
+function renderClientOrderEditor() {
+  const editor = clientOrderEditor;
+  const list = document.getElementById("clientOrderList");
+  if (!editor || !list) return;
+  const byId = new Map(editor.stores.map((store) => [store.id, store]));
+  list.innerHTML = editor.ids.map((id, index) => {
+    const store = byId.get(id);
+    return `<li class="client-order-row" data-client-order-id="${escapeHtml(id)}">
+      <span class="client-order-position" aria-label="Posição ${index + 1}">${index + 1}</span>
+      <div class="client-order-copy"><strong>${escapeHtml(store.name)}</strong><small>@${escapeHtml(store.username)}</small></div>
+      <div class="client-order-controls">
+        <button class="ghost-button" type="button" data-client-order-move="up" data-store-id="${escapeHtml(id)}" aria-label="Subir ${escapeHtml(store.name)}"${editor.saving || !index ? " disabled" : ""}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+        <button class="ghost-button" type="button" data-client-order-move="down" data-store-id="${escapeHtml(id)}" aria-label="Descer ${escapeHtml(store.name)}"${editor.saving || index === editor.ids.length - 1 ? " disabled" : ""}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+      </div>
+    </li>`;
+  }).join("");
+  const changed = editor.ids.some((id, index) => id !== editor.originalIds[index]);
+  const save = document.getElementById("clientOrderSave");
+  save.disabled = editor.saving || !changed;
+  save.textContent = editor.saving ? "Salvando…" : "Salvar ordem";
+  document.getElementById("clientOrderCancel").disabled = editor.saving;
+  const status = document.getElementById("clientOrderStatus");
+  status.textContent = editor.error || editor.announcement;
+  status.classList.toggle("is-error", Boolean(editor.error));
+  document.getElementById("clientOrderModal").setAttribute("aria-busy", String(editor.saving));
+}
+
+function moveClientOrder(storeId, direction) {
+  const editor = clientOrderEditor;
+  if (!isCurrentClientOrderEditor(editor) || editor.saving || !["up", "down"].includes(direction)) return;
+  const from = editor.ids.indexOf(storeId);
+  const to = from + (direction === "up" ? -1 : 1);
+  if (from < 0 || to < 0 || to >= editor.ids.length) return;
+  [editor.ids[from], editor.ids[to]] = [editor.ids[to], editor.ids[from]];
+  editor.error = "";
+  editor.announcement = `${editor.stores.find((store) => store.id === storeId).name}: posição ${to + 1} de ${editor.ids.length}.`;
+  renderClientOrderEditor();
+  requestAnimationFrame(() => {
+    if (!isCurrentClientOrderEditor(editor)) return;
+    const row = Array.from(document.querySelectorAll("[data-client-order-id]"))
+      .find((element) => element.dataset.clientOrderId === storeId);
+    (row?.querySelector(`[data-client-order-move="${direction}"]:not([disabled])`)
+      || row?.querySelector("button:not([disabled])"))?.focus();
+  });
+}
+
+function closeClientOrderEditor({ restoreFocus = true, force = false } = {}) {
+  const editor = clientOrderEditor;
+  if (editor?.saving && !force) return;
+  clientOrderEditor = null;
+  const modal = document.getElementById("clientOrderModal");
+  if (modal) { modal.hidden = true; modal.removeAttribute("aria-busy"); }
+  syncModalLock();
+  if (restoreFocus && editor?.returnFocus?.isConnected) editor.returnFocus.focus();
+}
+
+function handleClientOrderKeydown(event) {
+  if (event.key === "Escape") {
+    event.preventDefault(); event.stopPropagation(); closeClientOrderEditor(); return;
+  }
+  if (event.key !== "Tab") return;
+  const controls = Array.from(event.currentTarget.querySelectorAll("button:not([disabled])"));
+  const first = controls[0], last = controls[controls.length - 1];
+  if (!first) { event.preventDefault(); return; }
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+}
+
+async function saveClientOrder() {
+  const editor = clientOrderEditor;
+  if (!isCurrentClientOrderEditor(editor) || editor.saving
+      || !editor.ids.some((id, index) => id !== editor.originalIds[index])) return;
+  editor.saving = true;
+  editor.error = "";
+  renderClientOrderEditor();
+  try {
+    const response = await authenticatedRpc("lc_save_client_wallet_order_v1", {
+      p_agency_id: editor.agencyId, p_ordered_store_ids: [...editor.ids], p_expected_revision: editor.revision,
+    });
+    if (!isCurrentClientOrderEditor(editor)) return;
+    const order = normalizeClientWalletOrder(firstRow(response));
+    if (!order || order.agency_id !== editor.agencyId || order.revision <= editor.revision) {
+      throw new Error("O servidor não confirmou a nova ordem. Tente novamente.");
+    }
+    clientWalletOrders.set(clientWalletOrderScopeKey(editor.agencyId), order);
+    closeClientOrderEditor({ force: true });
+    renderStoreList();
+    showAppNotification("Ordem dos clientes salva.", "success");
+  } catch (error) {
+    if (!isCurrentClientOrderEditor(editor)) return;
+    if (error?.code === "40001") {
+      try {
+        const rows = await authenticatedRpc("lc_get_client_wallet_orders_v1");
+        if (!isCurrentClientOrderEditor(editor)) return;
+        applyClientWalletOrders(rows);
+      } catch {
+        if (!isCurrentClientOrderEditor(editor)) return;
+        clientWalletOrdersAvailable = false;
+      }
+      closeClientOrderEditor({ force: true });
+      renderStoreList();
+      showAppNotification(clientWalletOrdersAvailable
+        ? "Há uma ordem mais recente salva. Abra Organizar novamente para revisar."
+        : "Não foi possível carregar a ordem mais recente. Atualize a página para continuar.", "error");
+      return;
+    }
+    editor.error = readableError(error);
+  } finally {
+    if (isCurrentClientOrderEditor(editor)) {
+      editor.saving = false;
+      renderClientOrderEditor();
+    }
+  }
+}
+
 function renderStoreList() {
   if (storeListPanel.hidden) {
     storeEmptyState.hidden = true;
@@ -5439,7 +5714,8 @@ function renderStoreList() {
     return;
   }
 
-  const allDashboardStores = mobileAgencyWalletStores(getDashboardStores());
+  const allDashboardStores = sortClientWalletStores(mobileAgencyWalletStores(getDashboardStores()), getClientWalletOrderAgencyId());
+  renderClientOrderControl();
   const search = normalizeSearchText(clientWalletSearch.value.trim());
   const agencyFilter = clientAgencyFilter?.value || "all";
   const accessFilter = clientAccessFilter?.value || "all";

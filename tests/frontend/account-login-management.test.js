@@ -313,6 +313,10 @@ test("atualizar dados dentro de uma agência preserva os status disponíveis ao 
   const { context } = loginHarness({
     currentProfile: { role: "admin", id: "admin", sessionToken: "session" },
     activeTechnicianContext: { id: "agency" },
+    clientWalletOrdersAccountId: "admin",
+    clientWalletOrdersAvailable: false,
+    clientWalletOrders: new Map(),
+    applyClientWalletOrders() {},
     activeStoreContext: null,
     selectedAnalyticsStoreId: "",
     getConfigurationStoreId: () => null,

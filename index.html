@@ -29,11 +29,11 @@
     <link rel="shortcut icon" href="favicon.ico?v=20261008-brand-3" />
     <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=20261008-brand-3" />
     <link rel="manifest" href="manifest.webmanifest?v=20261008-brand-3" />
-    <link rel="stylesheet" href="assets/css/styles.css?v=20261208-push-recovery-1" />
+    <link rel="stylesheet" href="assets/css/styles.css?v=20261208-wallet-cleanup-1" />
     <link rel="stylesheet" href="assets/css/prospections.css?v=20261208-history-consistency-1" />
     <link rel="stylesheet" href="assets/css/attendances.css?v=20261208-vendor-cards-2" />
     <link id="prospecOriginalStyles" rel="stylesheet" href="assets/css/prospec-original.css?v=20260916-period-filter-1" disabled />
-    <link rel="stylesheet" href="assets/css/mobile.css?v=20261208-vendor-cards-2" />
+    <link rel="stylesheet" href="assets/css/mobile.css?v=20261208-wallet-cleanup-1" />
     <link rel="stylesheet" href="assets/css/team-analysis.css?v=20261208-agency-analysis-1" />
     <link rel="stylesheet" href="assets/css/support-assistant.css?v=20261008-mobile-toolbar-1" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
@@ -41,7 +41,7 @@
     <script src="assets/js/push-recovery-store.js?v=20261208-push-recovery-1" defer></script>
     <script src="assets/js/pwa-notifications.js?v=20261208-push-recovery-1" defer></script>
     <script src="assets/js/team-analysis.js?v=20261208-agency-analysis-1" defer></script>
-    <script src="assets/js/app.js?v=20261208-push-recovery-1" defer></script>
+    <script src="assets/js/app.js?v=20261208-wallet-cleanup-1" defer></script>
     <script src="assets/js/prospections.js?v=20261208-history-consistency-1" defer></script>
     <script src="assets/js/attendances.js?v=20261208-vendor-cards-2" defer></script>
     <script src="assets/js/support-assistant.js?v=20260819-human-search-2" defer></script>
@@ -139,9 +139,10 @@
             <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
           </button>
         </div>
+        <div id="mobileTopbarClientAction" class="mobile-topbar-client-action" hidden></div>
         <details id="mobileTopbarOptions" class="mobile-topbar-options" hidden>
           <summary aria-label="Opções da conta" title="Opções da conta"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
-          <div class="mobile-topbar-options-content"></div>
+          <div class="mobile-topbar-options-content"><div id="mobileTopbarManagementActions" class="mobile-topbar-management-actions"></div></div>
         </details>
       </header>
 
@@ -151,7 +152,7 @@
         <section id="clientWorkspaceContext" class="client-workspace-context" aria-label="Área do cliente" hidden>
           <header><div><h2 id="clientWorkspaceTitle">Cliente</h2><span id="clientWorkspaceSubtitle"></span></div></header>
           <nav id="clientWorkspaceTabs" class="client-workspace-nav" role="tablist" aria-label="Navegação do cliente">
-            <button id="clientOperationTab" class="client-workspace-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="storeView prospectionView attendanceView moduleAccessView" data-client-workspace-tab="operation"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span>Operação</span></button>
+            <button id="clientOperationTab" class="client-workspace-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="storeView prospectionView attendanceView moduleAccessView" data-client-workspace-tab="operation"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span id="clientOperationLabel">Leads</span></button>
             <button id="clientAnalysisTab" class="client-workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="adminView" tabindex="-1" data-client-workspace-tab="analysis"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Análise</span></button>
             <button id="clientManagementTab" class="client-workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="clientWorkspaceManagement" tabindex="-1" data-client-workspace-tab="management"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Gestão</span></button>
           </nav>
@@ -711,7 +712,7 @@
 
           <section id="clientManagementArea" class="admin-workspace">
             <section id="mobileAgencyContext" class="mobile-agency-context" aria-label="Agência e criação de acessos" hidden>
-              <div class="mobile-agency-identity"><div><h2 id="mobileAgencyName">Agências e clientes</h2><span id="mobileAgencyCount"></span></div><button id="mobileAgencyBack" class="ghost-button mobile-agency-back" type="button" aria-label="Trocar agência"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Trocar</span></button></div>
+              <div class="mobile-agency-identity mobile-agency-context-heading"><div><h2 id="mobileAgencyName">Agências e clientes</h2><span id="mobileAgencyCount"></span></div><button id="mobileAgencyBack" class="ghost-button mobile-agency-back" type="button" aria-label="Trocar agência"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Trocar</span></button></div>
               <div id="mobileAgencyActions" class="mobile-agency-actions"></div>
             </section>
             <header id="accountCreationBar" class="account-creation-bar">
@@ -945,7 +946,10 @@
               <div class="panel-heading align-start client-wallet-heading management-list-heading">
                 <div>
                   <p class="eyebrow">Carteira</p>
-                  <h2 id="storeListTitle">Carteira de clientes</h2>
+                  <div class="client-wallet-title-row">
+                    <h2 id="storeListTitle">Carteira de clientes</h2>
+                    <button id="openClientOrder" class="ghost-button client-order-open" type="button" aria-haspopup="dialog" aria-controls="clientOrderModal" hidden><i class="fa-solid fa-arrow-down-short-wide" aria-hidden="true"></i><span>Organizar</span></button>
+                  </div>
                 </div>
                 <div class="management-filter-bar" role="search" aria-label="Buscar e filtrar clientes">
                   <label class="management-search-control client-wallet-search">
@@ -2097,6 +2101,21 @@
             <i class="fa-solid fa-bell" aria-hidden="true"></i>
             <span>Ativar neste aparelho</span>
           </button>
+        </footer>
+      </section>
+    </div>
+
+    <div id="clientOrderModal" class="modal-backdrop client-order-backdrop" hidden>
+      <section class="modal-dialog client-order-dialog" role="dialog" aria-modal="true" aria-labelledby="clientOrderTitle" aria-describedby="clientOrderDescription">
+        <header class="client-order-header">
+          <h2 id="clientOrderTitle">Organizar clientes</h2>
+          <p id="clientOrderDescription">Use as setas para escolher a ordem.</p>
+        </header>
+        <ol id="clientOrderList" class="client-order-list" aria-label="Ordem dos clientes"></ol>
+        <p id="clientOrderStatus" class="client-order-status" role="status" aria-live="polite"></p>
+        <footer class="modal-actions client-order-actions">
+          <button id="clientOrderCancel" class="ghost-button" type="button">Cancelar</button>
+          <button id="clientOrderSave" class="primary-button" type="button">Salvar ordem</button>
         </footer>
       </section>
     </div>

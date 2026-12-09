@@ -125,6 +125,9 @@ function cardHarness(overrides = {}) {
     storeEmptyText: {},
     technicianEmptyState: { querySelector: () => ({ textContent: "" }) },
     getCapacityPercent: () => 50,
+    sortClientWalletStores: (rows) => rows,
+    getClientWalletOrderAgencyId: () => null,
+    renderClientOrderControl() {},
   });
   context.stores = context.stores.map((store) => ({
     name: store.id, username: store.id, agencyNames: [], leadEnabled: true,
