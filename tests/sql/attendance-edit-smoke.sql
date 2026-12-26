@@ -1,7 +1,7 @@
--- Smoke test transacional para lc_update_attendance_v1.
+-- Smoke test transacional para edição de atendimentos (V1 e V2).
 --
 -- Pre-requisito: migrations aplicadas ate
--- 20260901195142_attendance_full_record_edit.sql.
+-- 20261226173956_preserve_bonus_on_secondary_attendance_edit.sql.
 --
 -- O teste usa somente dados comerciais sinteticos. Quando ja existe um Admin,
 -- reaproveita apenas seu UUID para respeitar a regra de Admin unico; sessoes,
@@ -594,7 +594,7 @@ begin
     p_service_value => 450,
     p_purchase_value => 450,
     p_service_order => 'SIBLING-450-' || left(v_suffix, 8),
-    p_attended_on => v_today,
+    p_attended_on => v_today - 1,
     p_idempotency_key => v_sibling_key
   );
 
@@ -621,6 +621,40 @@ begin
      or not v_record.bonus_eligible
      or v_record.bonus_awarded_amount <> 20 then
     raise exception 'QA: criação v3 não capturou source/crédito antes da promoção.';
+  end if;
+
+  select attendance.* into v_sibling_record
+  from public.attendances attendance
+  where attendance.id = v_sibling_attendance_id;
+
+  v_result := public.lc_update_attendance_v2(
+    p_session_token => v_store_token,
+    p_attendance_id => v_sibling_record.id,
+    p_store_id => v_store_a,
+    p_professional_name => v_sibling_record.professional_name_snapshot,
+    p_attended_on => v_today,
+    p_customer_name => v_sibling_record.customer_name,
+    p_phone => v_sibling_record.phone,
+    p_cpf => v_sibling_record.customer_cpf,
+    p_description => v_sibling_record.description,
+    p_tag => v_sibling_record.tag,
+    p_service_value => v_sibling_record.service_value,
+    p_service_orders => app_private.attendance_service_orders_json(v_sibling_record.id),
+    p_expected_updated_at => v_sibling_record.updated_at
+  );
+
+  if v_result #>> '{attendance,id}' is distinct from v_sibling_attendance_id::text
+     or v_result #>> '{attendance,attended_on}' is distinct from v_today::text
+     or v_result -> 'changed_fields' is distinct from '["attended_on"]'::jsonb
+     or (select attendance.bonus_credit_status from public.attendances attendance
+         where attendance.id = v_sibling_attendance_id) is distinct from 'already_converted'
+     or v_record is distinct from (
+       select attendance from public.attendances attendance where attendance.id = v_source_attendance_id
+     )
+     or v_projection is distinct from (
+       select prospections from public.prospections prospections where prospections.id = v_sibling_prospection_id
+     ) then
+    raise exception 'QA: editar a data da segunda compra alterou a compra original ou seu bônus.';
   end if;
 
   perform public.lc_update_attendance_v1(
