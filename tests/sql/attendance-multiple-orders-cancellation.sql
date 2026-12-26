@@ -1,7 +1,7 @@
 -- Smoke transacional para multiplas OS e cancelamento de atendimentos.
 --
 -- Pre-requisito: migrations aplicadas ate
--- 20261008142942_fix_attendance_list_v4_volatility.sql.
+-- 20261226160342_preserve_attendance_professional_snapshot.sql.
 --
 -- O teste usa somente dados sinteticos. Quando ja existe um Admin, reaproveita
 -- apenas seu UUID para respeitar a regra de Admin unico. Loja, usuario, sessao,
@@ -122,6 +122,7 @@ declare
   v_order_total numeric;
   v_order_sequence text;
   v_record public.attendances%rowtype;
+  v_before_date_edit public.attendances%rowtype;
   v_order_audit app_private.attendance_service_order_audit%rowtype;
   v_cancellation_audit app_private.attendance_cancellation_audit%rowtype;
 begin
@@ -329,7 +330,7 @@ begin
     -- compra precisa vir exclusivamente da soma das OS.
     p_service_value => 25.50,
     p_service_orders => v_orders_before,
-    p_attended_on => v_today,
+    p_attended_on => v_today - 1,
     p_idempotency_key => v_create_key
   );
 
@@ -385,8 +386,8 @@ begin
     p_professional_id => null,
     p_professional_name => null,
     p_link_status => null,
-    p_start_date => v_today,
-    p_end_date => v_today,
+    p_start_date => v_today - 1,
+    p_end_date => v_today - 1,
     p_limit => 50,
     p_offset => 0
   );
@@ -407,6 +408,58 @@ begin
     raise exception 'QA multiplas OS: lista nao encontrou a OS secundaria: %',
       v_list;
   end if;
+
+  v_before_date_edit := v_record;
+  perform public.lc_upsert_store_team_member(
+    v_admin_token, v_store_id, v_professional_id, 'Atendente QA Renomeado'
+  );
+  v_result := public.lc_update_attendance_v2(
+    p_session_token => v_store_token,
+    p_attendance_id => v_attendance_id,
+    p_store_id => v_store_id,
+    p_professional_name => v_before_date_edit.professional_name_snapshot,
+    p_attended_on => v_today,
+    p_customer_name => v_before_date_edit.customer_name,
+    p_phone => v_before_date_edit.phone,
+    p_cpf => v_before_date_edit.customer_cpf,
+    p_description => v_before_date_edit.description,
+    p_tag => v_before_date_edit.tag,
+    p_service_value => v_before_date_edit.service_value,
+    p_service_orders => v_orders_before,
+    p_expected_updated_at => v_before_date_edit.updated_at
+  );
+
+  select attendance.*
+  into v_record
+  from public.attendances attendance
+  where attendance.id = v_attendance_id;
+
+  if v_result #>> '{attendance,id}' is distinct from v_attendance_id::text
+     or v_result #>> '{attendance,attended_on}' is distinct from v_today::text
+     or v_result #>> '{attendance,professional_name}' is distinct from v_before_date_edit.professional_name_snapshot
+     or v_record.professional_id is distinct from v_before_date_edit.professional_id
+     or v_record.professional_name_snapshot is distinct from v_before_date_edit.professional_name_snapshot
+     or v_record.created_at is distinct from v_before_date_edit.created_at
+     or pg_catalog.timezone('America/Sao_Paulo', v_record.attended_at)::time
+       is distinct from pg_catalog.timezone('America/Sao_Paulo', v_before_date_edit.attended_at)::time
+     or v_record.updated_at is not distinct from v_before_date_edit.updated_at
+     or app_private.attendance_service_orders_json(v_attendance_id) is distinct from v_orders_before
+     or v_result -> 'changed_fields' is distinct from '["attended_on"]'::jsonb
+     or not exists (
+       select 1
+       from app_private.attendance_edit_audit audit
+       where audit.attendance_id = v_attendance_id
+         and audit.edit_number = v_record.edit_count
+         and audit.changed_fields = array['attended_on']
+         and audit.changed_by = v_store_user_id
+     ) then
+    raise exception 'QA multiplas OS: alteracao da data deve preservar a compra e registrar a auditoria: %',
+      v_result;
+  end if;
+
+  perform public.lc_upsert_store_team_member(
+    v_admin_token, v_store_id, v_professional_id, v_before_date_edit.professional_name_snapshot
+  );
 
   -- ---------------------------------------------------------------------
   -- Edicao: tres OS, novo total e trilha especifica da lista de OS.
@@ -1088,7 +1141,7 @@ begin
     raise exception 'QA multiplas OS: conflito idempotente criou linha parcial.';
   end if;
 
-  raise notice 'attendance-multiple-orders-cancellation smoke passou: 2->3 OS, soma, busca secundaria, duplicata ativa, cancelamento auditavel/idempotente, retry tardio seguro, metricas/meta/conversao, bloqueio de edicao e reutilizacao.';
+  raise notice 'attendance-multiple-orders-cancellation smoke passou: alteracao auditada da data, 2->3 OS, soma, busca secundaria, duplicata ativa, cancelamento auditavel/idempotente, retry tardio seguro, metricas/meta/conversao, bloqueio de edicao e reutilizacao.';
 end;
 $attendance_multiple_orders_smoke$;
 

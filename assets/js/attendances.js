@@ -746,9 +746,9 @@
     return `${dayMonth} · ${weekday}`;
   }
 
-  function attendanceDateLimits(reference = new Date()) {
+  function attendanceDateLimits({ reference = new Date(), retroactiveDatesGranted = attendanceRetroactiveDatesGranted() } = {}) {
     const today = embeddedDateInput(reference);
-    if (!attendanceRetroactiveDatesGranted()) {
+    if (!retroactiveDatesGranted) {
       return { min: today, today };
     }
     const parts = parseIsoDateParts(today);
@@ -1054,11 +1054,17 @@
     const payload = unwrapPayload(raw);
     const records = firstDefined(payload.attendances, payload.records, payload.items, payload.recent_attendances, []);
     const professionals = firstDefined(payload.professionals, payload.team, payload.staff, []);
+    const historicalProfessionals = Array.isArray(payload.historical_professionals) ? payload.historical_professionals : [];
     return {
       records: Array.isArray(records) ? records.map(normalizeRecord) : [],
-      professionals: Array.isArray(professionals)
-        ? professionals.map(normalizeProfessional).filter((item) => item.name)
-        : [],
+      professionals: [
+        ...(Array.isArray(professionals) ? professionals.map(normalizeProfessional) : []),
+        ...historicalProfessionals.map((professional, index) => ({
+          ...normalizeProfessional(professional, index),
+          active: false,
+          archived: true,
+        })),
+      ].filter((item) => item.name),
       metrics: payload.metrics && typeof payload.metrics === "object" ? payload.metrics : {},
     };
   }
@@ -1248,9 +1254,10 @@
     </section>`;
   }
 
-  function registeredProfessionalRecords() {
+  function registeredProfessionalRecords(professionals = state.professionals) {
     const unique = new Map();
-    state.professionals.forEach((professional) => unique.set(normalizeText(professional.name), professional));
+    professionals.filter((professional) => !professional.archived)
+      .forEach((professional) => unique.set(normalizeText(professional.name), professional));
     return [...unique.values()].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "pt-BR"));
   }
 
@@ -1258,10 +1265,13 @@
     return registeredProfessionalRecords().map((professional) => professional.name);
   }
 
-  function professionalOptions() {
-    const unique = new Map(registeredProfessionalOptions().map((name) => [normalizeText(name), name]));
-    [...state.records, ...state.listRecords].forEach((record) => {
-      if (record.professionalName && record.professionalName !== "Não informado") unique.set(normalizeText(record.professionalName), record.professionalName);
+  function professionalOptions(professionals = state.professionals, records = [...state.records, ...state.listRecords]) {
+    const unique = new Map(professionals.map(({ name }) => [name.toLocaleLowerCase("pt-BR"), name]));
+    records.forEach((record) => {
+      const name = record.professionalName;
+      if (!name || name === "Não informado") return;
+      const key = name.toLocaleLowerCase("pt-BR");
+      if (!unique.has(key)) unique.set(key, name);
     });
     return [...unique.values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
   }
@@ -2792,8 +2802,7 @@
     renderWorkspace();
     requestAnimationFrame(() => {
       const form = state.root?.querySelector("[data-attendance-edit-form]");
-      (form?.querySelector('select[name="professional_name"]:not(:disabled)')
-        || form?.querySelector('input[name="customer_name"]')
+      (form?.querySelector('input[name="attended_on"]:not(:disabled)')
         || state.root?.querySelector('[data-attendance-action="close-attendance-edit"]'))?.focus();
     });
     return true;
@@ -2889,17 +2898,17 @@
     if (!state.editingRecordId || !draft || state.view !== "operations") return "";
     const professionalRecords = registeredProfessionalRecords();
     const selectedProfessional = professionalRecords.find(
-      (professional) => normalizeText(professional.name) === normalizeText(draft.professionalName),
+      (professional) => professional.name === draft.professionalName,
     );
     const missingProfessional = Boolean(draft.professionalName && !selectedProfessional);
     const hasProfessionals = professionalRecords.length > 0;
-    const dateLimits = attendanceDateLimits();
+    const dateLimits = attendanceDateLimits({ retroactiveDatesGranted: true });
     const recordCreatedAt = draft.registeredAt ? formatDateTime(draft.registeredAt) : "Não informado";
     const shortId = draft.id.length > 12 ? `${draft.id.slice(0, 8)}…${draft.id.slice(-4)}` : draft.id;
     return `<div class="attendance-edit-modal" role="presentation" data-attendance-edit-backdrop>
       <section class="attendance-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="attendanceEditTitle" aria-describedby="attendanceEditDescription attendanceEditError" data-attendance-edit-dialog>
         <header class="attendance-edit-header">
-          <div class="attendance-edit-heading"><span class="attendance-edit-heading-icon"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></span><div><p class="attendance-eyebrow">Editar atendimento</p><h2 id="attendanceEditTitle">${escapeHtml(draft.customerName || "Registro de atendimento")}</h2><span id="attendanceEditDescription">Atualize os dados comerciais sem alterar a identidade ou a auditoria do registro.</span></div></div>
+          <div class="attendance-edit-heading"><span class="attendance-edit-heading-icon"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></span><div><p class="attendance-eyebrow">Editar atendimento</p><h2 id="attendanceEditTitle">${escapeHtml(draft.customerName || "Registro de atendimento")}</h2><span id="attendanceEditDescription">Corrija a data em que o atendimento ocorreu ou atualize os dados do registro.</span></div></div>
           <button type="button" data-attendance-action="close-attendance-edit" aria-label="Fechar edição" ${state.editSaving ? "disabled" : ""}><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </header>
         <form class="attendance-form attendance-edit-form" data-attendance-edit-form data-professionals-ready="${hasProfessionals || missingProfessional ? "true" : "false"}" novalidate aria-busy="${state.editSaving ? "true" : "false"}" aria-describedby="attendanceEditDescription attendanceEditError">
@@ -2920,7 +2929,7 @@
             <label class="attendance-field">
               <span>Data do atendimento <b>*</b></span>
               <span class="attendance-input-wrap"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i><input name="attended_on" type="date" min="${escapeHtml(dateLimits.min)}" max="${escapeHtml(dateLimits.today)}" value="${escapeHtml(draft.attendedOn)}" required /></span>
-              <small>${attendanceRetroactiveDatesGranted() ? "Hoje ou uma data dos últimos 2 anos." : "Somente hoje. Datas retroativas requerem a atualização do sistema."}</small>
+              <small>Escolha a data em que o atendimento ocorreu, dos últimos 2 anos até hoje.</small>
             </label>
             <label class="attendance-field">
               <span>Telefone</span>
@@ -3077,9 +3086,11 @@
   function filteredRecords() {
     const query = normalizeText(state.filters.search);
     const range = embeddedAttendanceRange(state.filters);
+    const professionalId = attendanceProfessionalId(state.filters.professional);
     return state.listRecords.filter((record) => {
       if (state.filters.tag !== "all" && record.tag !== state.filters.tag) return false;
-      if (state.filters.professional !== "all" && normalizeText(record.professionalName) !== normalizeText(state.filters.professional)) return false;
+      if (professionalId && record.professionalId !== professionalId) return false;
+      if (!professionalId && state.filters.professional !== "all" && normalizeText(record.professionalName) !== normalizeText(state.filters.professional)) return false;
       if (state.filters.link === "linked" && !record.linkedLead?.linked && !record.linkedProspection?.linked) return false;
       if (state.filters.link === "standalone" && (record.linkedLead?.linked || record.linkedProspection?.linked || record.ambiguous)) return false;
       if (state.filters.link === "review" && !record.ambiguous) return false;
@@ -3168,7 +3179,7 @@
         : "";
     const editAction = compact || record.canceled
       ? ""
-      : `<button class="attendance-card-action attendance-card-action--edit" type="button" data-attendance-action="edit-attendance" data-attendance-id="${escapeHtml(record.id)}"><i class="fa-solid fa-pen" aria-hidden="true"></i>Editar</button><button class="attendance-card-action attendance-card-action--cancel" type="button" data-attendance-action="open-attendance-cancel" data-attendance-id="${escapeHtml(record.id)}"><i class="fa-solid fa-ban" aria-hidden="true"></i>Cancelar</button>`;
+      : `<button class="attendance-card-action attendance-card-action--edit" type="button" data-attendance-action="edit-attendance" data-attendance-id="${escapeHtml(record.id)}"><i class="fa-solid fa-pen" aria-hidden="true"></i>Editar dados e data</button><button class="attendance-card-action attendance-card-action--cancel" type="button" data-attendance-action="open-attendance-cancel" data-attendance-id="${escapeHtml(record.id)}"><i class="fa-solid fa-ban" aria-hidden="true"></i>Cancelar</button>`;
     return `<article class="attendance-record${compact ? " is-compact" : ""}${record.canceled ? " is-canceled" : ""}">
       <div class="attendance-record-accent attendance-record-accent--${record.canceled ? "canceled" : tag.tone}" aria-hidden="true"></div>
       <header>
@@ -3679,12 +3690,16 @@
     if (range.startDate && range.endDate && range.startDate > range.endDate) {
       throw new Error("A data inicial não pode ser posterior à data final.");
     }
+    const historicalProfessionals = (state.availableProfessionals || []).filter((professional) => professional.archived);
+    const professionalId = state.filters.professional === "all"
+      ? null
+      : state.professionalId || attendanceProfessionalId(state.filters.professional, historicalProfessionals);
     return {
       p_store_id: state.storeId,
       p_search: String(state.filters.search || "").trim() || null,
       p_tag: state.filters.tag === "all" ? null : state.filters.tag,
-      p_professional_id: state.filters.professional === "all" ? null : state.professionalId || null,
-      p_professional_name: state.filters.professional === "all" || state.professionalId ? null : state.filters.professional,
+      p_professional_id: professionalId,
+      p_professional_name: state.filters.professional === "all" || professionalId ? null : state.filters.professional,
       p_link_status: state.filters.link === "all" ? null : state.filters.link === "linked" ? "matched" : state.filters.link,
       p_start_date: range.startDate,
       p_end_date: range.endDate,
@@ -4217,14 +4232,12 @@
       ? options.professionalNames.map(String)
       : registeredProfessionalOptions();
     const preservedProfessionalName = String(options.preservedProfessionalName || "").trim();
-    const professionalName = professionalNames.find(
-      (name) => normalizeText(name) === normalizeText(submittedProfessionalName),
-    ) || (preservedProfessionalName && normalizeText(preservedProfessionalName) === normalizeText(submittedProfessionalName)
+    const professionalName = preservedProfessionalName === submittedProfessionalName
       ? preservedProfessionalName
-      : "");
+      : professionalNames.find((name) => normalizeText(name) === normalizeText(submittedProfessionalName)) || "";
     const attendedOn = String(values.attended_on || "").trim();
-    const dateLimits = options.dateLimits || attendanceDateLimits();
     const retroactiveDatesGranted = options.retroactiveDatesGranted ?? attendanceRetroactiveDatesGranted();
+    const dateLimits = options.dateLimits || attendanceDateLimits({ retroactiveDatesGranted });
     const customerName = String(values.customer_name || "").trim();
     const phone = onlyDigits(values.phone).replace(/^55(?=\d{10,11}$)/, "");
     const cpf = formatCpf(values.cpf);
@@ -4683,9 +4696,9 @@
     }
   }
 
-  function attendanceProfessionalId(name) {
+  function attendanceProfessionalId(name, professionals = state.professionals) {
     if (!name || name === "all") return null;
-    const professional = registeredProfessionalRecords().find((item) => normalizeText(item.name) === normalizeText(name));
+    const professional = professionals.find((item) => item.name === name);
     const id = String(professional?.id || "");
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id) ? id : null;
   }
@@ -5163,7 +5176,10 @@
     clearAttendanceValidationState(form);
     let submitted;
     try {
-      submitted = validateForm(form, { preservedProfessionalName: state.editDraft.originalProfessionalName });
+      submitted = validateForm(form, {
+        preservedProfessionalName: state.editDraft.originalProfessionalName,
+        retroactiveDatesGranted: true,
+      });
     } catch (error) {
       setAttendanceEditError(readableError(error));
       focusAttendanceValidationError(form, error);
@@ -6216,7 +6232,12 @@
         workspace: {
           name: DEFAULT_RPC.workspace,
           args: { p_store_id: "uuid" },
-          returns: { attendances: "array including attended_on, created_at and expected_updated_at/updated_at", professionals: "array", metrics: "object (optional)" },
+          returns: {
+            attendances: "array including attended_on, created_at and expected_updated_at/updated_at",
+            professionals: "array of current team members",
+            historical_professionals: "array of archived professionals with id and name (optional)",
+            metrics: "object (optional)",
+          },
         },
         save: {
           name: DEFAULT_RPC.save,
@@ -6392,6 +6413,7 @@
     Object.assign(global.__ATTENDANCES_TEST_HOOKS__, {
       attendanceRecordDate,
       attendanceCancelArgs,
+      attendanceProfessionalId,
       authoritativeCanceledAttendance,
       attendanceUpdateFeedbackMessage,
       attendanceUpdateArgs,
@@ -6409,6 +6431,7 @@
       embeddedAttendanceMetricData,
       embeddedAttendanceFinanceMarkup,
       normalizeEmbeddedAnalysis,
+      embeddedAnalysisRequestArgs,
       focusAttendanceValidationError,
       formatDateTime,
       formatMoneyInput,
@@ -6425,7 +6448,10 @@
       normalizeSaveFeedback,
       normalizeMorningClosedDays,
       normalizeMorningWorkspace,
+      normalizeWorkspace,
       parseAttendanceMoney,
+      professionalOptions,
+      registeredProfessionalRecords,
       replaceAttendanceRecord,
       serviceOrderDrafts,
       serviceOrdersTotalCents,

@@ -91,3 +91,30 @@ test("controles de data aparecem apenas no recorte correspondente e mantêm layo
   assert.match(styles, /\.attendance-operational-filter-panel\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4,/);
   assert.match(styles, /\.attendance-operational-date-input:not\(\.is-visible\)\s*\{[\s\S]*?display:\s*none;/);
 });
+
+test("profissional arquivado continua pesquisável pelo mesmo cadastro fora da página recente", () => {
+  const archivedId = "11111111-1111-4111-8111-111111111111";
+  const workspace = hooks.normalizeWorkspace({
+    professionals: [{ id: "22222222-2222-4222-8222-222222222222", name: "Ana Atual" }],
+    historical_professionals: [{ id: archivedId, name: "Maria Arquivada" }],
+    attendances: [],
+  });
+
+  assert.deepEqual(plain(hooks.professionalOptions(workspace.professionals, workspace.records)), ["Ana Atual", "Maria Arquivada"]);
+  assert.deepEqual(plain(hooks.registeredProfessionalRecords(workspace.professionals).map(({ name }) => name)), ["Ana Atual"]);
+  assert.equal(hooks.attendanceProfessionalId("Maria Arquivada", workspace.professionals), archivedId);
+
+  const legacyOptions = hooks.professionalOptions(workspace.professionals, [
+    { professionalName: "MARIA ARQUIVADA" }, { professionalName: "Antigo Sobrenome" },
+  ]);
+  assert.deepEqual(plain(legacyOptions), ["Ana Atual", "Antigo Sobrenome", "Maria Arquivada"]);
+  assert.equal(hooks.attendanceProfessionalId("Antigo Sobrenome", workspace.professionals), null);
+
+  const args = hooks.embeddedAnalysisRequestArgs({
+    storeId: "loja",
+    availableProfessionals: workspace.professionals,
+    filters: { ...hooks.createOperationalFilters(), professional: "Maria Arquivada" },
+  });
+  assert.equal(args.p_professional_id, archivedId);
+  assert.equal(args.p_professional_name, null);
+});

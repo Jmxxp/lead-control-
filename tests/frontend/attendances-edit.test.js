@@ -293,6 +293,10 @@ test("edição reutiliza as validações do cadastro e aceita o atendente histó
     ...options,
     professionalNames: [],
   }).professionalName, "Ana Arquivada");
+  assert.equal(hooks.validateAttendanceSubmission(common, {
+    ...options,
+    professionalNames: ["Ana Arquiváda"],
+  }).professionalName, "Ana Arquivada");
   assert.equal(hooks.validateAttendanceSubmission({
     ...common,
     professional_name: "Profissional atual",
@@ -316,6 +320,34 @@ test("edição reutiliza as validações do cadastro e aceita o atendente histó
   }, options);
   assert.equal(withoutServiceValue.serviceValue, null);
   assert.equal(withoutServiceValue.purchaseValue, null);
+});
+
+test("edição aceita corrigir a data mesmo quando o cadastro só aceita hoje", async () => {
+  class FixedDate extends Date {
+    constructor(...args) {
+      super(...(args.length ? args : ["2024-02-29T15:00:00Z"]));
+    }
+  }
+  const editHooks = {};
+  const editWindow = { __ATTENDANCES_TEST_HOOKS__: editHooks };
+  vm.runInNewContext(source, { window: editWindow, Date: FixedDate });
+  await editWindow.AttendancesModule.refreshContext({ attendanceRetroactiveDatesGranted: false }, { reload: false });
+
+  const values = {
+    professional_name: "Ana",
+    attended_on: "2022-02-28",
+    customer_name: "Cliente",
+    phone: "11999999999",
+    description: "Atendimento realizado",
+    tag: "budget",
+  };
+  const creation = { professionalNames: ["Ana"] };
+  const edit = { ...creation, retroactiveDatesGranted: true };
+  assert.throws(() => editHooks.validateAttendanceSubmission(values, creation), /apenas atendimentos de hoje/);
+  assert.equal(editHooks.validateAttendanceSubmission(values, edit).attendedOn, "2022-02-28");
+  for (const attended_on of ["2022-02-27", "2024-03-01", "2024-02-30"]) {
+    assert.throws(() => editHooks.validateAttendanceSubmission({ ...values, attended_on }, edit), /entre 28\/02\/2022 e hoje/);
+  }
 });
 
 test("erros customizados identificam e focam o campo responsável", () => {
@@ -582,7 +614,7 @@ test("contrato e markup expõem edição dedicada sem fallback destrutivo", () =
   assert.equal(contract.rpc.list.name, "lc_list_attendances_v4");
   assert.equal(contract.rpc.cancel.name, "lc_cancel_attendance_v1");
   assert.equal(contract.rpc.update.args.p_expected_updated_at.startsWith("timestamptz"), true);
-  assert.match(source, /data-attendance-action="edit-attendance"/);
+  assert.match(source, /data-attendance-action="edit-attendance"[^>]*><i[^>]*><\/i>Editar dados e data/);
   assert.match(source, /data-attendance-action="open-attendance-cancel"/);
   assert.match(source, /data-attendance-cancel-dialog/);
   assert.match(source, /data-attendance-action="add-service-order"/);

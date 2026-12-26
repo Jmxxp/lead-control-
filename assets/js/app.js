@@ -3170,9 +3170,9 @@ function renderStoreTeam() {
               <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
               Editar
             </button>
-            <button class="mini-button danger subtle-danger" type="button" data-team-delete="${member.id}" aria-label="Excluir ${escapeHtml(member.name)}">
-              <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
-              Excluir
+            <button class="mini-button danger subtle-danger" type="button" data-team-delete="${member.id}" aria-label="Remover ${escapeHtml(member.name)} da equipe">
+              <i class="fa-solid fa-user-minus" aria-hidden="true"></i>
+              Remover
             </button>
           </div>
         </article>
@@ -3229,10 +3229,10 @@ function handleStoreTeamListClick(event) {
   if (!member) return;
 
   openConfirmModal({
-    eyebrow: "Excluir da equipe",
-    title: `Excluir ${member.name}?`,
-    message: "A pessoa deixará de aparecer em novas seleções, mas os atendimentos e registros antigos continuarão preservados.",
-    confirmText: "Excluir pessoa",
+    eyebrow: "Equipe da loja",
+    title: `Remover ${member.name} da equipe?`,
+    message: "O cadastro é arquivado. Os atendimentos, as prospecções e o histórico da pessoa continuam disponíveis na loja.",
+    confirmText: "Remover da equipe",
     action: async () => {
       try {
         await authenticatedRpc("lc_archive_store_team_member", {
@@ -3241,7 +3241,7 @@ function handleStoreTeamListClick(event) {
         });
         if (storeTeamMemberId.value === member.id) resetStoreTeamEditor();
         await refreshStoreTeam();
-        showAppNotification("Pessoa excluída da equipe");
+        showAppNotification("Pessoa removida da equipe. Histórico preservado.");
       } catch (error) {
         storeTeamMessage.textContent = readableError(error);
       }
